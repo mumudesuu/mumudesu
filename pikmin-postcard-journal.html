@@ -158,7 +158,21 @@
   }
   .card.status-expired:hover{ filter: grayscale(15%); opacity: 1 !important; }
 
-  .thumb{ width:100%; aspect-ratio:4/3; object-fit:cover; display:block; background:var(--cream-deep); }
+  .thumb{ width:100%; aspect-ratio:4/3; object-fit:cover; display:block; background:var(--cream-deep); cursor:zoom-in; }
+  .lightbox{
+    position:fixed; inset:0; z-index:300; background:rgba(20,30,24,.9); display:flex;
+    align-items:center; justify-content:center; padding:20px; cursor:zoom-out;
+  }
+  .lightbox img{ max-width:100%; max-height:100%; object-fit:contain; border-radius:12px; box-shadow:0 10px 40px rgba(0,0,0,.4); }
+  .lightbox-close{
+    position:absolute; top:14px; right:14px; width:38px; height:38px; border-radius:50%; border:none;
+    background:rgba(255,255,255,.92); color:var(--ink); font-size:20px; font-weight:800; cursor:pointer; line-height:1;
+  }
+  .paste-btn{
+    margin-top:8px; border:none; background:#EFF7F1; color:var(--leaf-deep); font-weight:700; font-size:12px;
+    padding:6px 12px; border-radius:999px; cursor:pointer; font-family:"Zen Maru Gothic",sans-serif;
+  }
+  .paste-btn:hover{ background:#D9EFE0; }
   .thumb-empty{
     width:100%; aspect-ratio:4/3; display:flex; align-items:center; justify-content:center;
     background:var(--cream-deep); color:#A6947A; font-size:13px; font-weight:600;
@@ -710,7 +724,10 @@
       const post = posts.find(p => String(p.id) === id);
       if(!post) return;
 
-      if(e.target.closest('[data-action="copy"]')){
+      if(e.target.closest('.thumb')){
+        const src = post.imageUrl || post.img;
+        if(src) openLightbox(src);
+      } else if(e.target.closest('[data-action="copy"]')){
         const btn = e.target.closest('.copy-btn');
         navigator.clipboard.writeText(post.coords).then(()=>{
           showToast('已複製座標 🌱');
@@ -725,6 +742,25 @@
         openModal(post);
       }
     });
+
+    // 點卡片圖片 → 全螢幕看完整圖片（不會被卡片的 4:3 裁切），點任何地方、按 ✕ 或 Esc 關閉
+    // 掛在 body 上而不是卡片裡，避免已絕版卡片的灰階濾鏡影響到它
+    function openLightbox(src){
+      closeLightbox();
+      const box = document.createElement('div');
+      box.className = 'lightbox';
+      box.id = 'lightbox';
+      box.innerHTML = `<img src="${src}" alt="完整明信片"><button type="button" class="lightbox-close" aria-label="關閉">✕</button>`;
+      box.addEventListener('click', closeLightbox);
+      document.body.appendChild(box);
+      document.addEventListener('keydown', lightboxKeydown);
+    }
+    function closeLightbox(){
+      const box = document.getElementById('lightbox');
+      if(box) box.remove();
+      document.removeEventListener('keydown', lightboxKeydown);
+    }
+    function lightboxKeydown(e){ if(e.key === 'Escape') closeLightbox(); }
 
     grid.addEventListener('change', async (e) => {
       if(e.target.dataset.action === 'toggle'){
@@ -842,7 +878,9 @@
                 ? `<img src="${existingImageSrc}" alt="目前圖片"><input type="file" accept="image/*" id="imgInput">`
                 : `<span id="uploadHint">📷 點擊或拖曳圖片到這裡上傳</span><input type="file" accept="image/*" id="imgInput">`}
             </div>
+            <button type="button" class="paste-btn" id="pasteBtn">📋 從剪貼簿貼上圖片</button>
             <button type="button" class="recrop-btn" id="recropBtn">✂️ 重新裁剪</button>
+            <div class="hint">也可以直接在這個視窗按 Ctrl+V（手機請長按後選「貼上」）貼上剛複製的圖片</div>
 
             <div class="crop-stage" id="cropStage" style="display:none;">
               <div class="crop-wrap" id="cropWrap">
@@ -925,6 +963,7 @@
       });
 
       document.getElementById('imgInput').addEventListener('change', handleImgSelect);
+      document.getElementById('pasteBtn').addEventListener('click', pasteFromClipboardButton);
       document.getElementById('coordsInput').addEventListener('blur', () => {
         detectCountry();
         detectTimezone();
@@ -1109,7 +1148,13 @@
     function handleImgSelect(e){
       const file = e.target.files[0];
       if(!file) return;
+      loadImageFile(file);
+    }
+
+    // 不管圖片是選檔、還是從剪貼簿貼上，都走同一條流程：讀成 dataURL → 進入裁剪畫面
+    function loadImageFile(file){
       const errEl = document.getElementById('formErr');
+      if(!errEl) return;
       errEl.textContent = '';
       const reader = new FileReader();
       reader.onload = function(ev){
@@ -1118,6 +1163,49 @@
       };
       reader.onerror = function(){ errEl.textContent = '圖片讀取失敗，請換一張試試'; };
       reader.readAsDataURL(file);
+    }
+
+    // Ctrl+V / 長按貼上：視窗開著時，剪貼簿裡如果有圖片就接手；只有文字的話不攔截，照常貼進輸入框
+    function handlePaste(e){
+      if(!document.getElementById('uploadBox')) return; // 新增/編輯視窗沒開就不處理
+      const items = e.clipboardData && e.clipboardData.items;
+      if(!items) return;
+      for(const it of items){
+        if(it.kind === 'file' && it.type.startsWith('image/')){
+          const file = it.getAsFile();
+          if(file){
+            e.preventDefault();
+            loadImageFile(file);
+            showToast('已貼上圖片');
+            return;
+          }
+        }
+      }
+    }
+    document.addEventListener('paste', handlePaste);
+
+    // 按鈕版：用瀏覽器的剪貼簿 API 主動讀取（第一次可能會跳出授權詢問）
+    async function pasteFromClipboardButton(){
+      const errEl = document.getElementById('formErr');
+      if(!navigator.clipboard || !navigator.clipboard.read){
+        errEl.textContent = '這個瀏覽器不支援按鈕貼上，請改按 Ctrl+V（手機請長按後選「貼上」）';
+        return;
+      }
+      try{
+        const items = await navigator.clipboard.read();
+        for(const item of items){
+          const type = item.types.find(t => t.startsWith('image/'));
+          if(type){
+            const blob = await item.getType(type);
+            loadImageFile(new File([blob], 'pasted-image', { type }));
+            showToast('已貼上圖片');
+            return;
+          }
+        }
+        errEl.textContent = '剪貼簿裡沒有圖片，請先複製一張圖片再試';
+      }catch(e){
+        errEl.textContent = '無法讀取剪貼簿（可能沒有授權），請改按 Ctrl+V 貼上';
+      }
     }
 
     function openCropStage(dataUrl){
