@@ -550,6 +550,42 @@
   .cal-item:first-of-type{ border-top:none; }
   .cal-empty{ color:#A6947A; }
 
+  /* ---------- 開花機率統計表 ---------- */
+  .odds-modal{ max-width:640px; }
+  .odds-search{
+    display:flex; align-items:center; gap:8px; background:var(--white);
+    border-radius:999px; padding:6px 8px 6px 14px; margin-bottom:6px;
+    box-shadow:0 3px 0 rgba(43,70,54,0.12);
+  }
+  .odds-search input{
+    flex:1; min-width:0; border:none; outline:none; background:transparent;
+    font-family:"Zen Maru Gothic",sans-serif; font-size:14px; font-weight:500; color:var(--ink); padding:6px 0;
+  }
+  .odds-search input::placeholder{ color:#9AB0A2; }
+  .odds-search .odds-clear{
+    border:none; cursor:pointer; width:28px; height:28px; border-radius:50%;
+    background:#EFF7F1; color:var(--leaf-deep); font-size:14px; font-weight:700; display:none;
+  }
+  .odds-search.has-text .odds-clear{ display:inline-block; }
+  .odds-count{ font-size:12px; font-weight:700; color:#7C9686; margin:2px 4px 8px; }
+  .odds-wrap{ overflow-x:auto; border-radius:14px; background:var(--white); max-height:56vh; overflow-y:auto; }
+  .odds-table{ width:100%; border-collapse:collapse; font-size:12.5px; min-width:360px; }
+  .odds-table th{
+    position:sticky; top:0; z-index:1;
+    background:#2E4F7A; color:#fff; font-weight:800; padding:8px 4px; text-align:center; white-space:nowrap;
+  }
+  .odds-table th.sortable{ cursor:pointer; user-select:none; }
+  .odds-table th.sorted{ background:#1F3A5E; }
+  .odds-table th:first-child, .odds-table td:first-child{ text-align:left; padding-left:10px; }
+  .odds-table td{ padding:7px 4px; text-align:right; border-top:1px solid #EEF2EE; font-variant-numeric:tabular-nums; }
+  .odds-table td:first-child{ font-weight:700; }
+  .odds-table td:first-child small{ display:block; font-weight:500; font-size:10.5px; color:#7C9686; }
+  .odds-table td.none{ color:#B9C4BC; text-align:center; }
+  .odds-table td.top{ background:#FFF3C4; font-weight:900; color:#8A5A00; }
+  .odds-table td.err{ color:#7C9686; }
+  .odds-note{ font-size:11.5px; color:#7C9686; line-height:1.6; margin:10px 4px 0; }
+  .odds-empty{ text-align:center; color:#A6947A; padding:20px 0; font-size:13px; }
+
   /* ---------- floating shortcut buttons ---------- */
   .fab-group{
     position:fixed; right:16px; bottom:calc(18px + env(safe-area-inset-bottom, 0px));
@@ -987,6 +1023,26 @@
 
   <div id="modalRoot"></div>
 
+  <div class="cal-overlay" id="oddsOverlay">
+    <div class="cal-modal odds-modal" role="dialog" aria-label="開花機率統計表">
+      <div class="cal-head">
+        <span class="cal-title">📊 開花機率統計表</span>
+        <div class="cal-nav"><button type="button" class="cal-close" id="oddsClose">關閉</button></div>
+      </div>
+      <div class="odds-search" id="oddsSearchBox">
+        <span aria-hidden="true">🔍</span>
+        <input type="search" id="oddsSearch" placeholder="輸入花名查詢，例如：玫瑰、rose、彼岸花" autocomplete="off" />
+        <button type="button" class="odds-clear" id="oddsClear" aria-label="清除搜尋">✕</button>
+      </div>
+      <div class="odds-count" id="oddsCount"></div>
+      <div class="odds-wrap"><table class="odds-table" id="oddsTable"></table></div>
+      <div class="odds-note">
+        * 統計說明：當種植主要顏色為白色或該品種缺該顏色時觸發隨機抽籤。誤差範圍代表 90% 信心水準下的誤差。<br>
+        「—」代表該花種沒有這個顏色；黃底粗體是該花種機率最高的顏色。點顏色欄位標題可以依該顏色機率由高到低排序，再點一次恢復原順序。
+      </div>
+    </div>
+  </div>
+
   <div class="cal-overlay" id="calOverlay">
     <div class="cal-modal" role="dialog" aria-label="開花日程">
       <div class="cal-head">
@@ -1041,6 +1097,7 @@
   </section>
 
   <div class="fab-group" aria-label="快速跳轉">
+    <button type="button" class="fab" id="fabOdds" title="開花機率統計表" aria-label="開花機率統計表">📊</button>
     <button type="button" class="fab" id="fabCal" title="開花日程" aria-label="開花日程">📅</button>
     <button type="button" class="fab" id="fabRecords" title="跳到種植紀錄" aria-label="跳到種植紀錄">🌱</button>
     <button type="button" class="fab" id="fabTop" title="回到最上面" aria-label="回到最上面">⬆️</button>
@@ -2107,6 +2164,130 @@
     calMonth = Number(t.slice(5, 7)) - 1;
     calSelected = null;
     renderCalendar();
+  });
+
+  // ---------- 開花機率統計表 ----------
+  // [English, 中文, 白, 黃, 紅, 藍, 誤差範圍]；null = 該花種沒有這個顏色
+  const BLOOM_ODDS = [
+    ['Pansy','三色堇',39.29,14.29,17.86,28.57,21.18],
+    ['Rose','玫瑰',26.19,16.67,50.00,7.14,17.29],
+    ['Poinsettia','聖誕紅',25.00,41.67,25.00,8.33,32.35],
+    ['Camellia','山茶花',41.67,16.67,29.17,12.50,22.88],
+    ['Plum Blossom','梅花',40.00,50.00,10.00,null,33.65],
+    ['Cherry Blossom','櫻花',100.00,null,null,null,0.00],
+    ['Tulip','鬱金香',18.00,36.00,22.00,24.00,15.85],
+    ['Carnation','康乃馨',33.33,30.77,28.21,7.69,17.95],
+    ['Hydrangea','繡球花',35.59,null,35.59,28.81,13.85],
+    ['Lily','百合',41.67,20.83,37.50,null,21.72],
+    ['Sunflower','向日葵',null,100.00,null,null,0.00],
+    ['Spider Lily','石蒜（彼岸花）',19.35,12.90,67.74,null,13.51],
+    ['Cosmos','大波斯菊',31.03,17.24,51.72,null,19.76],
+    ['Cyclamen','兔耳花',61.29,null,29.03,9.68,19.11],
+    ['Daffodil','水仙',50.00,50.00,null,null,40.01],
+    ['Windflower','銀蓮花',31.58,22.81,26.32,19.30,14.84],
+    ['Baby Blue Eyes','粉蝶花',null,null,null,100.00,0.00],
+    ['Calla Lily','海芋',54.05,27.03,13.51,5.41,18.42],
+    ['Frangipani','雞蛋花',24.39,31.71,43.90,null,16.62],
+    ['Hibiscus','扶桑花',11.48,26.23,51.64,10.66,10.15],
+    ['Dianthus','石竹',42.31,null,46.15,11.54,20.87],
+    ['Gentian','龍膽',36.07,null,16.39,47.54,13.62],
+    ['Chrysanthemum','菊花',32.26,40.32,16.13,11.29,14.23],
+    ['Helleborus','聖誕玫瑰（鐵筷子）',33.33,14.81,46.30,5.56,15.25],
+    ['Cattleya','嘉德麗雅蘭',33.33,41.67,16.67,8.33,22.88],
+    ['Hyacinth','風信子',13.33,42.22,24.44,20.00,16.71],
+    ['Sweet Pea','香豌豆',17.74,22.58,41.94,17.74,14.23],
+    ['Lily of the Valley','鈴蘭',46.15,null,53.85,null,27.18],
+    ['Peony','牡丹',27.97,9.79,53.15,9.09,9.37],
+    ['Water Lily','睡蓮',21.62,21.62,29.73,27.03,18.42],
+    ['Morning Glory','牽牛花',15.79,10.53,31.58,42.11,25.71],
+    ['Bougainvillea','九重葛',26.47,17.65,47.06,8.82,19.22],
+    ['Dahlia','大理花',26.09,21.74,47.83,4.35,23.37],
+    ['Clematis','鐵線蓮',28.57,0.00,28.57,42.86,42.36],
+    ['Snowdrop','雪花蓮',42.86,38.10,19.05,null,13.41],
+    ['Freesia','小蒼蘭',12.39,42.48,23.01,22.12,10.54],
+    ['Canola Flower','油菜花',19.54,67.82,null,12.64,11.41],
+    ['Anniversary Rose','週年紀念玫瑰',26.53,20.41,37.76,15.31,11.32],
+    ['Iris','鳶尾花',25.00,23.53,14.71,36.76,13.59],
+    ['Bird of Paradise','天堂鳥',11.54,26.92,61.54,null,14.76],
+    ['Celosia','雞冠花',13.98,29.03,49.46,7.53,11.62],
+    ['Marigold','萬壽菊',13.33,50.00,36.67,null,19.43],
+    ['Salvia','鼠尾草',17.39,8.70,69.57,4.35,23.37],
+    ['Primrose','櫻草花',13.33,40.00,28.89,17.78,16.71],
+    ['Moth Orchid','蝴蝶蘭',57.50,10.00,17.50,15.00,17.72],
+    ['Snapdragon','金魚草',21.95,35.77,31.71,10.57,10.11],
+    ['Petunia','矮牽牛',20.83,25.00,25.46,28.70,7.63],
+    ['Parrot Tulip','鸚鵡鬱金香',18.14,32.30,23.01,26.55,7.45],
+    ['Forget-me-not','勿忘草',25.53,17.73,12.77,43.97,9.44],
+    ['Bellflower','風鈴草',29.10,null,17.91,52.99,9.19],
+  ];
+  const ODDS_COLORS = ['⚪ 白', '🟡 黃', '🔴 紅', '🔵 藍'];
+  let oddsSortCol = null;   // null = 原順序；0~3 = 依白/黃/紅/藍機率由高到低
+
+  function renderOdds(){
+    const q = document.getElementById('oddsSearch').value.trim().toLowerCase();
+    const tokens = q.split(/\s+/).filter(Boolean);
+    let rows = BLOOM_ODDS.filter(r => {
+      const hay = (r[0] + ' ' + r[1]).toLowerCase();
+      return tokens.every(t => hay.includes(t));
+    });
+    if(oddsSortCol !== null){
+      const c = 2 + oddsSortCol;
+      rows = [...rows].sort((a, b) => (b[c] === null ? -1 : b[c]) - (a[c] === null ? -1 : a[c]));
+    }
+
+    document.getElementById('oddsCount').textContent =
+      tokens.length ? `找到 ${rows.length} 種（共 ${BLOOM_ODDS.length} 種）` : `共 ${BLOOM_ODDS.length} 種花`;
+
+    const head = `<thead><tr><th>花種</th>${ODDS_COLORS.map((c, i) =>
+      `<th class="sortable${oddsSortCol === i ? ' sorted' : ''}" data-col="${i}">${c}${oddsSortCol === i ? ' ↓' : ''}</th>`).join('')}<th>誤差</th></tr></thead>`;
+
+    const fmt = v => v.toFixed(2) + '%';
+    const body = rows.map(r => {
+      const vals = r.slice(2, 6);
+      const max = Math.max(...vals.map(v => v === null ? -1 : v));
+      const cells = vals.map(v => v === null
+        ? '<td class="none">—</td>'
+        : `<td class="${v === max ? 'top' : ''}">${fmt(v)}</td>`).join('');
+      return `<tr><td>${escapeHtml(r[1])}<small>${escapeHtml(r[0])}</small></td>${cells}<td class="err">±${r[6].toFixed(2)}%</td></tr>`;
+    }).join('');
+
+    document.getElementById('oddsTable').innerHTML = rows.length
+      ? head + `<tbody>${body}</tbody>`
+      : `<tbody><tr><td colspan="6" class="odds-empty">找不到符合的花，換個關鍵字試試吧</td></tr></tbody>`;
+  }
+
+  function openOdds(){
+    document.getElementById('oddsOverlay').classList.add('open');
+    renderOdds();
+  }
+  function closeOdds(){
+    document.getElementById('oddsOverlay').classList.remove('open');
+  }
+  document.getElementById('fabOdds').addEventListener('click', openOdds);
+  document.getElementById('oddsClose').addEventListener('click', closeOdds);
+  document.getElementById('oddsOverlay').addEventListener('click', (e) => {
+    if(e.target.id === 'oddsOverlay') closeOdds();
+  });
+  document.addEventListener('keydown', (e) => {
+    if(e.key === 'Escape') closeOdds();
+  });
+  document.getElementById('oddsSearch').addEventListener('input', (e) => {
+    document.getElementById('oddsSearchBox').classList.toggle('has-text', !!e.target.value);
+    renderOdds();
+  });
+  document.getElementById('oddsClear').addEventListener('click', () => {
+    const input = document.getElementById('oddsSearch');
+    input.value = '';
+    document.getElementById('oddsSearchBox').classList.remove('has-text');
+    renderOdds();
+    input.focus();
+  });
+  document.getElementById('oddsTable').addEventListener('click', (e) => {
+    const th = e.target.closest ? e.target.closest('th.sortable') : null;
+    if(!th) return;
+    const col = Number(th.dataset.col);
+    oddsSortCol = (oddsSortCol === col) ? null : col;
+    renderOdds();
   });
 
   // 懸浮按鈕：一鍵跳到種植紀錄 / 回到最上面
