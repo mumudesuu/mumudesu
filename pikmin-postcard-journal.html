@@ -481,7 +481,7 @@
 
     let posts = [];
     let obtainedMap = {}; // 僅在「暫存模式」使用
-    let currentUser = null; // { email, name, idToken }
+    let currentUser = null; // { email, name, idToken, sessionToken }
 
     let activeCat = 'all';
     let activeObtained = 'all';
@@ -511,6 +511,7 @@
     const AUTH_ERROR_MESSAGES = {
       'no-token': '請先用管理員帳號登入',
       'invalid-token': '登入已過期，請重新登入一次',
+      'session-expired': '這台裝置的站長登入已超過期限，請重新用 Google 登入一次',
       'client-mismatch': 'Client ID 跟後端設定不一致，請確認兩邊填的是同一組，並重新部署後端',
       'email-not-verified': '這個 Google 帳號的信箱尚未驗證',
       'wrong-account': '這個帳號不是管理員帳號',
@@ -520,10 +521,32 @@
       return AUTH_ERROR_MESSAGES[code] || fallback || '操作失敗，請稍後再試';
     }
     // 管理員操作被後端拒絕、且原因是憑證無效/過期時，順手把前端也登出，讓登入按鈕重新出現
-    function signOutStale(){
+    function clearLogin(){
       currentUser = null;
       sessionStorage.removeItem('mapJournalIdToken');
+      localStorage.removeItem('mapJournalSession'); // 「記住這台裝置」的通行證也一併清掉
+    }
+    function signOutStale(){
+      clearLogin();
       renderAccountBar();
+    }
+    // 管理動作送給後端的驗證資料：優先帶「記住裝置」的通行證，同時帶 Google 憑證當備援
+    function authFields(){
+      return {
+        idToken: (currentUser && currentUser.idToken) || '',
+        sessionToken: (currentUser && currentUser.sessionToken) || ''
+      };
+    }
+    function isAuthExpiredError(code){
+      return code === 'invalid-token' || code === 'no-token' || code === 'session-expired';
+    }
+    function readSavedSession(){
+      try{
+        const s = JSON.parse(localStorage.getItem('mapJournalSession') || 'null');
+        if(s && s.sessionToken && s.email && s.expiresAt > Date.now()) return s;
+      }catch(e){}
+      localStorage.removeItem('mapJournalSession');
+      return null;
     }
 
     // ---------- Google 登入 ----------
@@ -556,8 +579,7 @@
             <button id="logoutBtn" type="button">登出</button>
           </div>`;
         document.getElementById('logoutBtn').addEventListener('click', () => {
-          currentUser = null;
-          sessionStorage.removeItem('mapJournalIdToken');
+          clearLogin();
           renderAccountBar();
           render();
         });
@@ -569,24 +591,50 @@
       }
     }
 
-    function handleCredentialResponse(response){
+    async function handleCredentialResponse(response){
       const payload = decodeJwt(response.credential);
       currentUser = { email: payload.email, name: payload.name, idToken: response.credential };
       sessionStorage.setItem('mapJournalIdToken', response.credential);
       renderAccountBar();
       render();
+
+      // 站長登入成功後，跟後端換一張可以用好幾天的通行證，存在這台裝置上（換失敗也沒關係，Google 憑證還能用約 1 小時）
+      if(API_URL && payload.email === ADMIN_EMAIL){
+        try{
+          const res = await fetch(API_URL, {
+            method:'POST',
+            headers:{'Content-Type':'text/plain;charset=utf-8'},
+            body: JSON.stringify({ action:'login', idToken: response.credential })
+          });
+          const data = await res.json();
+          if(data.ok && data.sessionToken && currentUser){
+            currentUser.sessionToken = data.sessionToken;
+            localStorage.setItem('mapJournalSession', JSON.stringify({
+              sessionToken: data.sessionToken, expiresAt: data.expiresAt, email: payload.email, name: payload.name
+            }));
+            const days = Math.round((data.expiresAt - Date.now()) / 86400000);
+            showToast(`已記住這台裝置，${days} 天內不用重新登入`);
+          }
+        }catch(e){ /* 取得通行證失敗就維持原本的登入狀態 */ }
+      }
     }
     window.__mapJournalCredentialHandler = handleCredentialResponse;
 
     function initGoogleSignIn(){
       if(!GOOGLE_CLIENT_ID) { renderAccountBar(); return; }
-      const savedToken = sessionStorage.getItem('mapJournalIdToken');
-      if(savedToken){
-        const payload = decodeJwt(savedToken);
-        if(payload.exp && payload.exp * 1000 > Date.now()){
-          currentUser = { email: payload.email, name: payload.name, idToken: savedToken };
-        } else {
-          sessionStorage.removeItem('mapJournalIdToken');
+      const savedSession = readSavedSession();
+      if(savedSession){
+        // 這台裝置之前登入過、通行證還沒過期：直接視為站長登入，不用再按 Google 登入
+        currentUser = { email: savedSession.email, name: savedSession.name, sessionToken: savedSession.sessionToken };
+      } else {
+        const savedToken = sessionStorage.getItem('mapJournalIdToken');
+        if(savedToken){
+          const payload = decodeJwt(savedToken);
+          if(payload.exp && payload.exp * 1000 > Date.now()){
+            currentUser = { email: payload.email, name: payload.name, idToken: savedToken };
+          } else {
+            sessionStorage.removeItem('mapJournalIdToken');
+          }
         }
       }
       const trySetup = () => {
@@ -778,12 +826,12 @@
             const res = await fetch(API_URL, {
               method:'POST',
               headers:{'Content-Type':'text/plain;charset=utf-8'},
-              body: JSON.stringify({ action:'toggle', id, field, value:newVal, idToken: currentUser ? currentUser.idToken : '' })
+              body: JSON.stringify({ action:'toggle', id, field, value:newVal, ...authFields() })
             });
             const data = await res.json();
             if(!data.ok) throw new Error(data.error || 'failed');
           }catch(err){
-            if(err && (err.message === 'invalid-token' || err.message === 'no-token')) signOutStale();
+            if(err && isAuthExpiredError(err.message)) signOutStale();
             showToast(authErrorMessage(err && err.message, '同步失敗，請檢查網路連線'));
             post[field] = !newVal; render();
           }
@@ -802,12 +850,12 @@
           const res = await fetch(API_URL, {
             method:'POST',
             headers:{'Content-Type':'text/plain;charset=utf-8'},
-            body: JSON.stringify({ action:'delete', id: post.id, idToken: currentUser ? currentUser.idToken : '' })
+            body: JSON.stringify({ action:'delete', id: post.id, ...authFields() })
           });
           const data = await res.json();
           if(!data.ok) throw new Error(data.error || 'failed');
         }catch(e){
-          if(e && (e.message === 'invalid-token' || e.message === 'no-token')) signOutStale();
+          if(e && isAuthExpiredError(e.message)) signOutStale();
           showToast(authErrorMessage(e && e.message, '刪除失敗，請稍後再試'));
           return;
         }
@@ -1396,7 +1444,7 @@
 
       if(API_URL){
         const payload = editingPostId
-          ? { action:'update', id:editingPostId, coords, country, cat:pendingCat, desc, timezone: pendingTimezone || '', idToken: currentUser ? currentUser.idToken : '' }
+          ? { action:'update', id:editingPostId, coords, country, cat:pendingCat, desc, timezone: pendingTimezone || '', ...authFields() }
           : { action:'add', coords, country, cat:pendingCat, desc, timezone: pendingTimezone || '' };
         if(pendingImg) payload.image = pendingImg; // 編輯時沒換圖片就不帶這欄，後端會保留原圖
         try{
@@ -1420,7 +1468,7 @@
             });
           }
         }catch(e){
-          if(editingPostId && e && (e.message === 'invalid-token' || e.message === 'no-token')) signOutStale();
+          if(editingPostId && e && isAuthExpiredError(e.message)) signOutStale();
           errEl.textContent = editingPostId
             ? authErrorMessage(e && e.message, '修改失敗，請確認網路連線')
             : '新增失敗，請確認後端網址是否正確';
