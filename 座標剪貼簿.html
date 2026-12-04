@@ -250,6 +250,7 @@
   .chip.active[data-cat="city"]{ background: var(--sky); box-shadow:0 3px 0 var(--sky-deep);}
   .chip.active[data-cat="airport"]{ background: var(--purple); box-shadow:0 3px 0 var(--purple-deep);}
   .chip.active[data-cat="point"]{ background: var(--pink); box-shadow:0 3px 0 var(--pink-deep);}
+  .chip.active[data-cat="quick"]{ background: var(--yellow); color:#6B4A00; box-shadow:0 3px 0 #C9971A;}
   .chip .count{
     font-family:"Baloo 2",sans-serif;
     font-size:11.5px;
@@ -327,6 +328,7 @@
   .cat-badge.city{ background: var(--sky); }
   .cat-badge.airport{ background: var(--purple); }
   .cat-badge.point{ background: var(--pink); }
+  .cat-badge.quick{ background: var(--yellow); color:#6B4A00; }
 
   .sub-tag{
     display:inline-flex;
@@ -423,6 +425,24 @@
     margin-bottom:10px;
     word-break: break-word;
   }
+
+  .quick-content{
+    background: var(--cream-deep);
+    border: 2px dashed #E3C48F;
+    border-radius: 14px;
+    padding: 10px 12px;
+    font-size:13.5px;
+    line-height:1.6;
+    color:#6B4F22;
+    font-weight:500;
+    white-space:pre-wrap;
+    word-break:break-word;
+    max-height:160px;
+    overflow-y:auto;
+    cursor:pointer;
+    margin-bottom:10px;
+  }
+  .quick-content:hover{ background:#FFF0D3; }
 
   .card-actions{ display:flex; flex-wrap:wrap; gap:8px; }
   .share-btn{
@@ -589,7 +609,7 @@
   <header>
     <div class="mascot">🧭</div>
     <h1>座標剪貼簿</h1>
-    <p class="sub">收集城市・機場・各種特色地點的座標小天地</p>
+    <p class="sub">收集城市・機場・各種特色地點的座標，也能存常用文字</p>
     <div class="stats-pill">🗂️ 共收藏 <b id="totalCount">0</b> 個地點</div>
     <div class="backend-hint" id="backendHint"></div>
   </header>
@@ -621,6 +641,7 @@
   <footer class="credit">
     所有地點都儲存在同一份 Google 試算表裡，任何裝置打開這個網頁都會看到一樣的內容。<br>
     想要大量新增資料，也可以直接到 Google Sheet 裡貼上多筆資料，重新整理後就會自動出現在這裡並補上國家與時區。<br>
+    「⚡ 快捷」分類是純文字剪貼（不含座標與時區），在 Sheet 裡新增時 mainCat 填 quick、內容填在 notes 欄。<br>
     國家 / 地區資訊由 OpenStreetMap Nominatim 提供，時區推算為離線計算，實際時間可能有些微誤差。
   </footer>
 </div>
@@ -635,6 +656,7 @@
       <option value="city">🏙️ 城市</option>
       <option value="airport">🛫 機場代碼</option>
       <option value="point">📍 純點</option>
+      <option value="quick">⚡ 快捷（純文字）</option>
     </select>
 
     <div id="subCatFieldWrap" style="display:none;">
@@ -642,14 +664,16 @@
       <select id="modalSubCatSelect"></select>
     </div>
 
-    <label>名稱</label>
+    <label id="nameLabel">名稱</label>
     <input id="nameInput" type="text" placeholder="例如：東京 / HND / 藍瓶咖啡 澀谷店">
 
-    <label>座標（緯度, 經度）</label>
-    <input id="coordInput" type="text" placeholder="例如：35.6586, 139.7454">
-    <div class="coord-hint" id="coordHint">貼上「緯度, 經度」格式即可，儲存後會自動查詢國家與當地時間</div>
+    <div id="coordFieldWrap">
+      <label>座標（緯度, 經度）</label>
+      <input id="coordInput" type="text" placeholder="例如：35.6586, 139.7454">
+      <div class="coord-hint" id="coordHint">貼上「緯度, 經度」格式即可，儲存後會自動查詢國家與當地時間</div>
+    </div>
 
-    <label>備註（選填）</label>
+    <label id="notesLabel">備註（選填）</label>
     <textarea id="notesInput" placeholder="任何想記錄的小筆記..."></textarea>
 
     <div class="modal-error" id="modalError"></div>
@@ -668,7 +692,8 @@
   const MAIN_CATS = {
     city:    { label:'城市',     emoji:'🏙️' },
     airport: { label:'機場代碼', emoji:'🛫' },
-    point:   { label:'純點',     emoji:'📍' }
+    point:   { label:'純點',     emoji:'📍' },
+    quick:   { label:'快捷',     emoji:'⚡' }
   };
 
   const SUBCAT_GROUPS = [
@@ -758,8 +783,16 @@
 
   async function apiCall(params){
     if(!isConfigured()) throw new Error('尚未設定 API_URL');
-    const url = `${API_URL}?${buildQuery(params)}`;
-    const res = await fetch(url);
+    // 快捷文字可能很長，網址帶參數會被截斷，所以新增/編輯快捷內容改用 POST
+    let res = null;
+    if(params.mainCat === 'quick' && (params.action === 'add' || params.action === 'update')){
+      try{
+        res = await fetch(API_URL, { method:'POST', body: JSON.stringify(params) });
+      }catch(e){
+        if(params.action === 'add') throw new Error('連線失敗，請稍後再試'); // 新增不自動重送，避免重複
+      }
+    }
+    if(!res) res = await fetch(`${API_URL}?${buildQuery(params)}`);
     if(!res.ok) throw new Error('連線失敗（' + res.status + '）');
     const json = await res.json();
     if(!json.success) throw new Error(json.error || '未知錯誤');
@@ -771,9 +804,9 @@
       id: String(raw.id),
       mainCat: MAIN_CATS[raw.mainCat] ? raw.mainCat : 'point',
       subCat: raw.subCat && SUBCAT_MAP[raw.subCat] ? raw.subCat : null,
-      name: raw.name || '（未命名）',
-      lat: Number(raw.lat),
-      lng: Number(raw.lng),
+      name: raw.name || (raw.mainCat === 'quick' ? '' : '（未命名）'),
+      lat: (raw.mainCat === 'quick' || raw.lat === '' || raw.lat === null || raw.lat === undefined) ? null : Number(raw.lat),
+      lng: (raw.mainCat === 'quick' || raw.lng === '' || raw.lng === null || raw.lng === undefined) ? null : Number(raw.lng),
       notes: raw.notes || '',
       countryName: raw.countryName || null,
       countryCode: raw.countryCode || null,
@@ -809,6 +842,7 @@
   }
 
   function formatCoord(lat, lng){
+    if(lat === null || lat === undefined || isNaN(lat) || lng === null || lng === undefined || isNaN(lng)) return '';
     return lat.toFixed(5) + ', ' + lng.toFixed(5);
   }
 
@@ -882,7 +916,7 @@
   // 避免同時大量呼叫 Nominatim。查到的結果會寫回 Google Sheet，
   // 之後所有裝置重新整理就都不用再查一次。
   async function processMissingGeo(){
-    const targets = data.filter(d => !d.countryName && !d.timezone && !d.geoFailed);
+    const targets = data.filter(d => d.mainCat !== 'quick' && !d.countryName && !d.timezone && !d.geoFailed);
     for(const entry of targets){
       await lookupGeoInfo(entry);
       await new Promise(r => setTimeout(r, 1100));
@@ -911,7 +945,7 @@
   // ---------- 主分類 chips ----------
   const mainFilterBar = document.getElementById('mainFilterBar');
   function renderMainChips(){
-    const counts = { all: data.length, city:0, airport:0, point:0 };
+    const counts = { all: data.length, city:0, airport:0, point:0, quick:0 };
     data.forEach(d => { if(counts[d.mainCat] !== undefined) counts[d.mainCat]++; });
 
     const defs = [
@@ -919,6 +953,7 @@
       { key:'city', label:MAIN_CATS.city.label, emoji:MAIN_CATS.city.emoji },
       { key:'airport', label:MAIN_CATS.airport.label, emoji:MAIN_CATS.airport.emoji },
       { key:'point', label:MAIN_CATS.point.label, emoji:MAIN_CATS.point.emoji },
+      { key:'quick', label:MAIN_CATS.quick.label, emoji:MAIN_CATS.quick.emoji },
     ];
     mainFilterBar.innerHTML = defs.map(d => `
       <button class="chip ${activeMainCat===d.key?'active':''}" data-cat="${d.key}" type="button">
@@ -1021,6 +1056,19 @@
         });
       });
     });
+    grid.querySelectorAll('[data-copy-quick]').forEach(el => {
+      el.addEventListener('click', () => {
+        const entry = data.find(d => d.id === el.dataset.copyQuick);
+        if(!entry) return;
+        const btn = el.closest('.card').querySelector('.share-btn');
+        const original = btn.textContent;
+        copyToClipboard(entry.notes, () => {
+          btn.textContent = '已複製 ✅';
+          btn.classList.add('copied');
+          setTimeout(() => { btn.textContent = original; btn.classList.remove('copied'); }, 1300);
+        });
+      });
+    });
     grid.querySelectorAll('[data-edit]').forEach(btn => {
       btn.addEventListener('click', () => {
         const entry = data.find(d => d.id === btn.dataset.edit);
@@ -1063,6 +1111,23 @@
   function renderCardHTML(entry){
     const cat = MAIN_CATS[entry.mainCat];
     const sub = entry.subCat ? SUBCAT_MAP[entry.subCat] : null;
+
+    if(entry.mainCat === 'quick'){
+      return `
+      <div class="card" data-card-for="${entry.id}">
+        <div class="card-top">
+          <div class="card-name">${escapeHtml(entry.name)}</div>
+          <span class="cat-badge quick">${cat.emoji} ${cat.label}</span>
+        </div>
+        <div class="quick-content" data-copy-quick="${entry.id}" title="點一下複製">${escapeHtml(entry.notes)}</div>
+        <div class="card-actions">
+          <button class="share-btn" data-copy-quick="${entry.id}" type="button">📋 複製內容</button>
+          <button class="edit-btn" data-edit="${entry.id}" type="button">✏️ 編輯</button>
+          <button class="delete-btn" data-delete="${entry.id}" type="button">🗑️ 刪除</button>
+        </div>
+      </div>
+      `;
+    }
 
     let geoRow;
     if(entry.geoFailed){
@@ -1155,6 +1220,17 @@
   const notesInput = document.getElementById('notesInput');
   const modalError = document.getElementById('modalError');
 
+  function applyModalMode(){
+    const isQuick = mainCatSelect.value === 'quick';
+    document.getElementById('coordFieldWrap').style.display = isQuick ? 'none' : 'block';
+    document.getElementById('nameLabel').textContent = isQuick ? '標題（選填）' : '名稱';
+    nameInput.placeholder = isQuick ? '例如：我的地址 / 常用回覆' : '例如：東京 / HND / 藍瓶咖啡 澀谷店';
+    document.getElementById('notesLabel').textContent = isQuick ? '內容' : '備註（選填）';
+    notesInput.placeholder = isQuick ? '貼上或輸入想存的文字...' : '任何想記錄的小筆記...';
+    notesInput.style.minHeight = isQuick ? '130px' : '';
+    subCatFieldWrap.style.display = (mainCatSelect.value === 'point') ? 'block' : 'none';
+  }
+
   function openAddModal(){
     editingEntry = null;
     modalTitleEl.textContent = '➕ 新增地點';
@@ -1166,6 +1242,7 @@
     notesInput.value = '';
     modalError.textContent = '';
     modalOverlay.style.display = 'flex';
+    applyModalMode();
     setTimeout(() => nameInput.focus(), 50);
   }
 
@@ -1180,6 +1257,7 @@
     notesInput.value = entry.notes || '';
     modalError.textContent = '';
     modalOverlay.style.display = 'flex';
+    applyModalMode();
     setTimeout(() => nameInput.focus(), 50);
   }
 
@@ -1189,19 +1267,22 @@
   document.getElementById('modalCancelBtn').addEventListener('click', closeModal);
   modalOverlay.addEventListener('click', (e) => { if(e.target === modalOverlay) closeModal(); });
 
-  mainCatSelect.addEventListener('change', () => {
-    subCatFieldWrap.style.display = (mainCatSelect.value === 'point') ? 'block' : 'none';
-  });
+  mainCatSelect.addEventListener('change', applyModalMode);
 
   document.getElementById('modalSaveBtn').addEventListener('click', async () => {
-    const name = nameInput.value.trim();
-    const coord = parseCoord(coordInput.value);
     const mainCat = mainCatSelect.value;
+    const isQuick = mainCat === 'quick';
+    const name = nameInput.value.trim();
+    const coord = isQuick ? { lat:'', lng:'' } : parseCoord(coordInput.value);
     const subCat = mainCat === 'point' ? modalSubSelect.value : null;
-    const notes = notesInput.value.trim();
+    const notes = isQuick ? notesInput.value : notesInput.value.trim();
 
-    if(!name){ modalError.textContent = '請輸入地點名稱喔！'; return; }
-    if(!coord){ modalError.textContent = '座標格式不正確，請用「緯度, 經度」，例如 35.6586, 139.7454'; return; }
+    if(isQuick){
+      if(!notes.trim()){ modalError.textContent = '內容不能是空的喔！'; return; }
+    } else {
+      if(!name){ modalError.textContent = '請輸入地點名稱喔！'; return; }
+      if(!coord){ modalError.textContent = '座標格式不正確，請用「緯度, 經度」，例如 35.6586, 139.7454'; return; }
+    }
     if(!isConfigured()){ modalError.textContent = '尚未設定 API_URL，請先完成 Google Sheet 後端設定'; return; }
 
     const saveBtn = document.getElementById('modalSaveBtn');
@@ -1225,7 +1306,7 @@
         renderMainChips();
         renderGrid();
         closeModal();
-        if(!updated.countryName && !updated.timezone) lookupGeoInfo(updated);
+        if(updated.mainCat !== 'quick' && !updated.countryName && !updated.timezone) lookupGeoInfo(updated);
       } else {
         const res = await apiCall({
           action: 'add',
@@ -1239,7 +1320,7 @@
         renderMainChips();
         renderGrid();
         closeModal();
-        lookupGeoInfo(entry);
+        if(entry.mainCat !== 'quick') lookupGeoInfo(entry);
       }
     }catch(e){
       modalError.textContent = '儲存失敗：' + e.message;
