@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>GPX 路徑生成器</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.css">
+<style>
+:root{--bg:#f3f8f1;--card:#fff;--tx:#25382a;--mu:#6b7f6f;--ac:#3f9b5a;--bd:#d6e4d6;--wa:#c0392b}
+@media(prefers-color-scheme:dark){:root{--bg:#121a14;--card:#1b261e;--tx:#e3efe5;--mu:#93a897;--ac:#5fc07c;--bd:#2c3d30;--wa:#ff7b6b}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--tx);font:15px/1.5 system-ui,"Noto Sans TC",sans-serif;padding:12px}
+.w{max-width:760px;margin:0 auto}
+h1{text-align:center;margin:8px 0 2px;font-size:22px}
+.sub{text-align:center;color:var(--mu);font-size:13px;margin-bottom:12px}
+.c{background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:12px;margin-bottom:12px}
+.c h2{font-size:15px;margin:0 0 8px}
+label{display:block;font-size:13px;color:var(--mu);margin:8px 0 3px}
+select,input,textarea{width:100%;padding:8px;border:1px solid var(--bd);border-radius:8px;background:var(--bg);color:var(--tx);font:inherit}
+textarea{min-height:130px;font-family:ui-monospace,monospace;font-size:13px}
+.g{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+button{padding:9px 12px;border:0;border-radius:8px;background:var(--ac);color:#fff;font:inherit;cursor:pointer}
+button.s{background:var(--bd);color:var(--tx)}
+.r{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
+.r button{flex:1;min-width:90px}
+.st{display:grid;grid-template-columns:repeat(2,1fr);gap:6px;font-size:13px}
+.st b{display:block;font-size:15px;color:var(--ac)}
+.cb label{display:inline-flex;gap:4px;align-items:center;margin-right:10px;color:var(--tx)}
+.cb input{width:auto}
+#map{height:360px;border:1px solid var(--bd);border-radius:10px;z-index:0}.pt{width:22px;height:22px;border-radius:50%;color:#fff;font:11px/18px system-ui;text-align:center;border:2px solid #fff}
+.tg button{padding:6px 10px;font-size:13px}
+.tg button.on{background:var(--ac)}.tg button:not(.on){background:var(--bd);color:var(--tx)}
+.f{display:flex;justify-content:space-between;align-items:center;padding:6px 0;border-bottom:1px solid var(--bd);font-size:13px}
+.f button{padding:5px 10px;font-size:13px}
+#msg{color:var(--ac);font-size:13px;min-height:20px;margin-top:6px}
+.hint{font-size:12px;color:var(--mu)}
+</style>
+</head>
+<body>
+<div class="w">
+<h1>🌿 GPX 路徑生成器</h1>
+<div class="sub">GPS 路徑測試工具</div>
+
+<div class="c"><h2>⚙️ 參數設定</h2>
+<div class="g">
+<div><label>🔀 路徑排序</label><select id="sort"><option value="auto">自動排序（最短路徑）</option><option value="paste">依貼上順序</option></select></div>
+<div><label>🏁 路徑終點</label><select id="end"><option value="last">停在最後座標</option><option value="center">走到幾何中心</option><option value="first">走回第一個點</option></select></div>
+<div><label>🎲 座標偏移</label><select id="off"><option value="0">原始座標</option><option value="1">標準偏移（25–55 m）</option><option value="2">大幅度偏移（約 55 m）</option></select></div>
+<div><label>🔁 繞圈</label><select id="lap"><option value="1">繞一整個路徑即停止</option><option value="2">自動跑兩次（第二圈補種）</option></select></div>
+<div><label>第二圈圈數</label><select id="f2"></select></div>
+<div><label>繞圈半徑 (m)</label><input id="rad" type="number" value="30" min="5" max="39"></div>
+<div><label>繞圈數</label><input id="loops" type="number" value="1" min="1" max="5"></div>
+<div><label>緩衝距離 (m)</label><input id="buf" type="number" value="0" min="0" max="50"></div>
+</div></div>
+
+<div class="c"><h2>📌 輸入座標</h2>
+<div class="r" style="margin:0 0 8px"><button class="s" id="cp">📋 複製座標</button><button class="s" id="clr">🗑 清空</button></div>
+<textarea id="in" placeholder="每行一組，支援逗號、空格、括號、引號、分號及 Plus Code，自動清洗"></textarea>
+<div class="hint" id="cnt">0</div>
+<details style="margin-top:8px"><summary class="hint" style="cursor:pointer">✏️ 自訂檔名前綴（選填）</summary>
+<input id="pre" placeholder="例如：花田A">
+<div class="cb" style="margin-top:6px"><label><input type="checkbox" id="nd">📅 日期</label><label><input type="checkbox" id="nt">🕐 時間</label><label><input type="checkbox" id="nc">📍 座標</label></div></details>
+<div class="r"><button id="go">🚀 生成所有版本</button><button class="s" id="rev">↕ 反轉順序</button><button class="s" id="txt">📄 下載 TXT</button></div>
+<div id="msg"></div></div>
+
+<div class="c"><div class="st">
+<div>點數<b id="s1">-</b></div><div>預估距離<b id="s2">-</b></div>
+<div>重心終點<b id="s3">-</b></div><div>起點<b id="s4">-</b></div>
+<div style="grid-column:1/3">⏱ 預估時間（時速 19 km/h）<b id="s5">-</b></div></div></div>
+
+<div class="c"><h2>🗺 路徑預覽</h2>
+<div class="r tg" style="margin:0 0 8px"><button id="m1" class="on">🌸 繞圈路徑</button><button id="m2">🍎 收果路徑</button></div>
+<div id="map"></div>
+<div class="r"><button class="s" id="ro">🔃 還原最初排序</button><button class="s" id="zr">⌖ 重置畫面</button></div>
+<div class="hint" id="sel">點位：點一個再點另一個即可對調，點空白處取消　虛線圈：40m 感應區</div></div>
+
+<div class="c"><h2>📦 各版本下載</h2><div id="files" class="hint">尚未生成</div>
+<div class="r"><button id="zip" style="display:none">📦 一鍵下載全部 ZIP</button></div></div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<script>
+const $=i=>document.getElementById(i),R=6371000,rd=d=>d*Math.PI/180,AL="23456789CFGHJMPQRVWX";
+const hav=(a,b)=>{const x=Math.sin(rd(b[0]-a[0])/2)**2+Math.cos(rd(a[0]))*Math.cos(rd(b[0]))*Math.sin(rd(b[1]-a[1])/2)**2;return 2*R*Math.asin(Math.sqrt(x))};
+const mv=(p,d,b)=>[p[0]+d*Math.cos(b)/111320,p[1]+d*Math.sin(b)/(111320*Math.cos(rd(p[0])))];
+const fmt=p=>p[0].toFixed(6)+","+p[1].toFixed(6);
+const cen=P=>[P.reduce((s,p)=>s+p[0],0)/P.length,P.reduce((s,p)=>s+p[1],0)/P.length];
+const len=p=>p.reduce((s,q,i)=>i?s+hav(p[i-1],q):0,0);
+let cur=[],orig=[],mode=1,last="",files=[],sel=-1,paths={},needFit=false,map,layer;const KEY="QKFPSo5cgvJ4L7fo8iBf";
+for(let i=1;i<=10;i++){const o=document.createElement("option");o.value=i/10;o.textContent=i/10+" 圈（"+i*36+"°）";if(i==6)o.selected=true;$("f2").appendChild(o)}
+function plus(s){s=s.replace("+","").toUpperCase();let la=-90,ln=-180,r=20;for(let i=0;i<10;i+=2){la+=AL.indexOf(s[i])*r;ln+=AL.indexOf(s[i+1])*r;r/=20}return[la+r*10,ln+r*10]}
+function parse(t){const o=[];t.split(/\n/).forEach(l=>{l=l.trim();if(!l)return;const m=l.match(/[23456789CFGHJMPQRVWX]{8}\+[23456789CFGHJMPQRVWX]{2,}/i);if(m){o.push(plus(m[0]));return}const n=l.match(/-?\d+(?:\.\d+)?/g);if(n&&n.length>=2){const a=+n[0],b=+n[1];if(Math.abs(a)<=90&&Math.abs(b)<=180)o.push([a,b])}});return o}
+function sortP(p){if(p.length<3)return p.slice();const r=[p[0]],rest=p.slice(1);while(rest.length){const c=r[r.length-1];let bi=0,bd=1e18;rest.forEach((q,i)=>{const d=hav(c,q);if(d<bd){bd=d;bi=i}});r.push(rest.splice(bi,1)[0])}
+let imp=true,g=0;while(imp&&g++<40){imp=false;for(let i=1;i<r.length-1;i++)for(let j=i+1;j<r.length;j++){const a=r[i-1],b=r[i],c=r[j],d=r[j+1];const o=hav(a,b)+(d?hav(c,d):0),n=hav(a,c)+(d?hav(b,d):0);if(n<o-1e-6){r.splice(i,j-i+1,...r.slice(i,j+1).reverse());imp=true}}}return r}
+function build(){
+ const P=cur,end=$("end").value,r=+$("rad").value,lp=Math.max(1,+$("loops").value),buf=+$("buf").value,two=$("lap").value==="2",f=+$("f2").value;
+ const tail=[];if(end==="center")tail.push(cen(P));if(end==="first")tail.push(P[0]);
+ const pick=P.concat(tail),bloom=[];
+ const pass=fr=>P.forEach(c=>{const pv=bloom.length?bloom[bloom.length-1]:c;const a0=(pv[0]===c[0]&&pv[1]===c[1])?0:Math.atan2((pv[1]-c[1])*Math.cos(rd(c[0])),pv[0]-c[0]);
+  if(buf>0)bloom.push(mv(c,r+buf,a0));const tot=fr*lp,n=Math.max(2,Math.round(tot*12));for(let i=0;i<=n;i++)bloom.push(mv(c,r,a0+2*Math.PI*tot*i/n))});
+ pass(1);if(two)pass(f);tail.forEach(t=>bloom.push(t));
+ paths={bloom,pick}}
+function dens(p){const o=[];p.forEach((q,i)=>{if(i){const p0=p[i-1],d=hav(p0,q),n=Math.ceil(d/12);for(let k=1;k<n;k++)o.push([p0[0]+(q[0]-p0[0])*k/n,p0[1]+(q[1]-p0[1])*k/n])}o.push(q)});return o}
+function gpx(path,name){const sp=19/3.6;let t=Date.now(),L=null;const pts=dens(path).map(p=>{if(L)t+=hav(L,p)/sp*1000;L=p;return`<trkpt lat="${p[0].toFixed(7)}" lon="${p[1].toFixed(7)}"><time>${new Date(t).toISOString()}</time></trkpt>`}).join("\n");
+ return`<?xml version="1.0" encoding="UTF-8"?>\n<gpx version="1.1" creator="GPX Generator" xmlns="http://www.topografix.com/GPX/1/1"><trk><name>${name}</name><trkseg>\n${pts}\n</trkseg></trk></gpx>`}
+function fname(n){const d=new Date(),z=x=>String(x).padStart(2,"0");let s=[];if($("pre").value.trim())s.push($("pre").value.trim());if($("nd").checked)s.push(d.getFullYear()+z(d.getMonth()+1)+z(d.getDate()));if($("nt").checked)s.push(z(d.getHours())+z(d.getMinutes()));if($("nc").checked&&cur.length)s.push(cur[0][0].toFixed(4)+"_"+cur[0][1].toFixed(4));s.push(n);return s.join("_")+".gpx"}
+function dl(name,data,type){const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([data],{type}));a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000)}
+function msg(t){$("msg").textContent=t}
+function setText(){last=cur.map(fmt).join("\n");$("in").value=last;$("cnt").textContent=cur.length+" 個座標"}
+function stats(){const p=mode==1?paths.bloom:paths.pick,d=len(p),h=d/(19/3.6)/60;$("s1").textContent=cur.length;$("s2").textContent=(d/1000).toFixed(2)+" km";$("s3").textContent=fmt(cen(cur));$("s4").textContent=fmt(cur[0]);$("s5").textContent=Math.floor(h/60)+" 小時 "+Math.round(h%60)+" 分"}
+function list(){files=[{n:"繞圈路徑",p:paths.bloom},{n:"收果路徑",p:paths.pick}].map(v=>({name:fname(v.n),data:gpx(v.p,v.n)}));
+ $("files").innerHTML="";files.forEach((f,i)=>{const d=document.createElement("div");d.className="f";d.innerHTML="<span></span>";d.firstChild.textContent=f.name;const b=document.createElement("button");b.textContent="下載";b.onclick=()=>dl(f.name,f.data,"application/gpx+xml");d.appendChild(b);$("files").appendChild(d)});$("zip").style.display="";$("zip").textContent="📦 一鍵下載全部 ZIP（"+files.length+" 個檔）"}
+function refresh(){build();stats();list();draw()}
+function initMap(){map=L.map("map").setView([22.62,120.3],13);
+const t=L.tileLayer("https://api.maptiler.com/maps/streets-v4/{z}/{x}/{y}.png?key="+KEY,{maxZoom:20,attribution:"© MapTiler © OpenStreetMap contributors"}).addTo(map);
+t.once("tileerror",()=>msg("⚠️ 底圖載入失敗，請確認金鑰與允許網域設定"));
+layer=L.layerGroup().addTo(map);
+map.on("click",()=>{if(sel>=0){sel=-1;$("sel").textContent="已取消選取";draw()}})}
+function fit(){map.fitBounds(L.latLngBounds(cur.concat(paths.bloom)),{padding:[30,30]})}
+function pickPt(i){if(sel<0){sel=i;$("sel").textContent="✅ 已選取點位 "+(i+1)+"，點選另一個點位對調・點空白處取消";draw()}
+ else{if(sel!==i){[cur[sel],cur[i]]=[cur[i],cur[sel]];setText()}sel=-1;$("sel").textContent="已對調";refresh()}}
+function draw(){layer.clearLayers();const p=mode==1?paths.bloom:paths.pick;
+ L.polyline(p,{color:"#3f9b5a",weight:3}).addTo(layer);
+ cur.forEach((q,i)=>{L.circle(q,{radius:40,color:"#e08a2e",weight:1,dashArray:"4 4",fillOpacity:.06,interactive:false}).addTo(layer);
+  const c=i==sel?"#c0392b":i==0?"#2e86de":"#e08a2e";
+  L.marker(q,{icon:L.divIcon({className:"",html:'<div class="pt" style="background:'+c+'">'+(i+1)+'</div>',iconSize:[22,22],iconAnchor:[11,11]})}).on("click",()=>pickPt(i)).addTo(layer)});
+ if(needFit){fit();needFit=false}}
+$("zr").onclick=()=>{if(cur.length)fit()};
+$("m1").onclick=()=>{mode=1;$("m1").className="on";$("m2").className="";if(cur.length){stats();draw()}};
+$("m2").onclick=()=>{mode=2;$("m2").className="on";$("m1").className="";if(cur.length){stats();draw()}};
+$("in").oninput=()=>$("cnt").textContent=parse($("in").value).length+" 個座標";
+$("go").onclick=()=>{const t=$("in").value;let p=parse(t);if(!p.length){msg("⚠️ 找不到可用座標");return}
+ const same=t.trim()===last.trim()&&last;orig=p.slice();
+ if($("sort").value==="auto")p=sortP(p);
+ const o=$("off").value;if(o!=="0"&&!same){p=p.map(q=>mv(q,o==="1"?25+Math.random()*30:55,Math.random()*2*Math.PI))}
+ cur=p;sel=-1;needFit=true;setText();refresh();msg(o!=="0"&&!same?"🎲 座標區已轉換為偏移座標（"+cur.length+" 個點）":"✅ 已生成 "+files.length+" 個版本")};
+$("rev").onclick=()=>{if(!cur.length)return;cur.reverse();setText();refresh();msg("↕️ 座標順序已反轉，各版本已同步更新")};
+$("ro").onclick=()=>{if(!orig.length)return;cur=orig.slice();if($("sort").value==="auto")cur=sortP(cur);setText();refresh();msg("🔃 已還原最初排序")};
+$("cp").onclick=()=>{const v=$("in").value;(navigator.clipboard?navigator.clipboard.writeText(v):Promise.reject()).then(()=>msg("📋 已複製"),()=>{$("in").select();document.execCommand("copy");msg("📋 已複製")})};
+$("clr").onclick=()=>{$("in").value="";last="";cur=[];orig=[];$("cnt").textContent="0";layer.clearLayers();$("files").textContent="尚未生成";$("zip").style.display="none";["s1","s2","s3","s4","s5"].forEach(i=>$(i).textContent="-");msg("")};
+$("txt").onclick=()=>{if(!cur.length)return;dl(fname("座標").replace(".gpx",".txt"),cur.map(fmt).join("\n"),"text/plain")};
+$("zip").onclick=async()=>{if(typeof JSZip==="undefined"){msg("⚠️ JSZip 載入失敗，請檢查網路");return}const z=new JSZip();files.forEach(f=>z.file(f.name,f.data));dl("gpx_all.zip",await z.generateAsync({type:"blob"}),"application/zip")};
+initMap();
+</script>
+</body>
+</html>

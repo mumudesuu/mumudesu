@@ -1,0 +1,190 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>簡易過濾座標</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#eef6e6;
+  --card:#ffffff;
+  --ink:#2c3a27;
+  --muted:#6b7d63;
+  --line:#cfe0c2;
+  --green:#5aa63c;
+  --green-d:#438a29;
+  --pink:#f08bb0;
+  --ok:#2f8f4e;
+}
+@media (prefers-color-scheme:dark){
+  :root{
+    --bg:#1b241a;
+    --card:#243023;
+    --ink:#e7f1df;
+    --muted:#9db391;
+    --line:#38503a;
+    --green:#7cc85a;
+    --green-d:#93d874;
+    --pink:#f39cbb;
+    --ok:#7cd99a;
+  }
+}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{
+  font-family:"Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif;
+  background:var(--bg);
+  color:var(--ink);
+  min-height:100vh;
+  display:flex;
+  justify-content:center;
+  padding:28px 16px 48px;
+  line-height:1.6;
+}
+.wrap{width:100%;max-width:640px}
+header{margin-bottom:18px}
+h1{
+  margin:0;
+  font-size:1.6rem;
+  font-weight:700;
+  letter-spacing:.02em;
+}
+h1::before{content:"🌸 "}
+.sub{margin:2px 0 0;color:var(--muted);font-size:.95rem}
+.panel{
+  background:var(--card);
+  border:2px solid var(--line);
+  border-radius:18px;
+  padding:18px;
+}
+label{display:block;font-weight:500;margin:0 0 8px}
+.hint{color:var(--muted);font-weight:400;font-size:.88rem}
+textarea{
+  width:100%;
+  min-height:150px;
+  resize:vertical;
+  padding:12px 14px;
+  font:inherit;
+  font-size:1rem;
+  color:var(--ink);
+  background:var(--bg);
+  border:2px solid var(--line);
+  border-radius:12px;
+}
+textarea:focus{outline:3px solid var(--green);outline-offset:1px;border-color:transparent}
+#output{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;min-height:130px}
+.row{display:flex;gap:10px;margin:14px 0 22px;flex-wrap:wrap}
+button{
+  font:inherit;
+  font-weight:500;
+  cursor:pointer;
+  border:0;
+  border-radius:999px;
+  padding:10px 22px;
+  transition:transform .12s ease,background .12s ease;
+}
+button:active{transform:scale(.97)}
+button:focus-visible{outline:3px solid var(--pink);outline-offset:2px}
+.primary{background:var(--green);color:#fff}
+.primary:hover{background:var(--green-d)}
+.ghost{background:transparent;color:var(--ink);border:2px solid var(--line)}
+.ghost:hover{background:var(--bg)}
+.copy{background:var(--pink);color:#3a1626;margin-top:12px}
+.copy:hover{filter:brightness(.95)}
+.copy.done{background:var(--ok);color:#fff}
+.count{margin:8px 0 0;color:var(--muted);font-size:.88rem;min-height:1.4em}
+@media (prefers-reduced-motion:reduce){button{transition:none}}
+</style>
+</head>
+<body>
+<main class="wrap">
+  <header>
+    <h1>簡易過濾座標</h1>
+  </header>
+
+  <section class="panel">
+    <label for="input">貼上原始資料 <span class="hint">(可包含多行)</span>：</label>
+    <textarea id="input" placeholder="例如：座標 25.0330, 121.5654 開花中"></textarea>
+
+    <div class="row">
+      <button class="primary" id="filterBtn" type="button">過濾座標</button>
+      <button class="ghost" id="clearBtn" type="button">清空</button>
+    </div>
+
+    <label for="output">過濾結果 <span class="hint">(僅保留數字、負號、小數點、逗號)</span>：</label>
+    <textarea id="output" readonly></textarea>
+    <p class="count" id="count" aria-live="polite"></p>
+    <button class="copy" id="copyBtn" type="button">📋 複製結果</button>
+  </section>
+</main>
+
+<script>
+(function(){
+  var input = document.getElementById('input');
+  var output = document.getElementById('output');
+  var count = document.getElementById('count');
+  var copyBtn = document.getElementById('copyBtn');
+  var copyTimer = null;
+
+  // 全形數字／符號先轉成半形，避免漏掉
+  function toHalfWidth(s){
+    return s
+      .replace(/[\uFF10-\uFF19]/g, function(c){ return String.fromCharCode(c.charCodeAt(0) - 0xFEE0); })
+      .replace(/[\uFF0C\u3001]/g, ',')
+      .replace(/[\uFF0E\u3002]/g, '.')
+      .replace(/[\uFF0D\u2212\u2013\u2014]/g, '-');
+  }
+
+  function filterText(raw){
+    return toHalfWidth(raw)
+      .split(/\r?\n/)
+      .map(function(line){ return line.replace(/[^0-9.,\-]/g, ''); })
+      .filter(function(line){ return line.length > 0; });
+  }
+
+  document.getElementById('filterBtn').addEventListener('click', function(){
+    var lines = filterText(input.value);
+    output.value = lines.join('\n');
+    count.textContent = lines.length ? '共 ' + lines.length + ' 筆' : '沒有找到可保留的內容';
+  });
+
+  document.getElementById('clearBtn').addEventListener('click', function(){
+    input.value = '';
+    output.value = '';
+    count.textContent = '';
+    input.focus();
+  });
+
+  function flash(text, ok){
+    copyBtn.textContent = text;
+    copyBtn.classList.toggle('done', ok);
+    clearTimeout(copyTimer);
+    copyTimer = setTimeout(function(){
+      copyBtn.textContent = '📋 複製結果';
+      copyBtn.classList.remove('done');
+    }, 1500);
+  }
+
+  copyBtn.addEventListener('click', function(){
+    if (!output.value) { flash('還沒有結果可複製', false); return; }
+    var done = function(){ flash('✅ 已複製', true); };
+    var fallback = function(){
+      output.removeAttribute('readonly');
+      output.select();
+      try { document.execCommand('copy'); done(); } catch (e) { flash('複製失敗，請手動複製', false); }
+      output.setAttribute('readonly', '');
+      output.setSelectionRange(0, 0);
+    };
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(output.value).then(done, fallback);
+    } else {
+      fallback();
+    }
+  });
+})();
+</script>
+</body>
+</html>
