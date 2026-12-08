@@ -586,6 +586,60 @@
   .odds-note{ font-size:11.5px; color:#7C9686; line-height:1.6; margin:10px 4px 0; }
   .odds-empty{ text-align:center; color:#A6947A; padding:20px 0; font-size:13px; }
 
+  /* ---------- 建議種植順序 ---------- */
+  .sg-row{
+    display:grid; grid-template-columns: 26px minmax(0,1fr) 190px 34px; gap:8px 10px; align-items:center;
+    border-radius:14px; padding:9px 12px; font-size:13.5px; font-weight:700; background:#EFF7F1;
+  }
+  .sg-row.lost{ background:#FFE0DC; }
+  .sg-row.urgent{ background:#FFEBD3; }
+  .sg-row.warn{ background:#FFF6DC; }
+  .sg-row.none{ background:#ECE8F8; }
+  .sg-rank{ font-family:"Baloo 2",sans-serif; font-weight:800; color:#7C9686; text-align:center; }
+  .sg-name small{ display:block; font-weight:500; font-size:11.5px; opacity:.75; }
+  .sg-status{ text-align:right; line-height:1.4; }
+  .sg-status small{ display:block; font-weight:500; font-size:11.5px; opacity:.85; }
+  .sg-note{ font-size:11.5px; color:#7C9686; line-height:1.6; margin:4px 2px 0; }
+  .rec-count.alert{ background:#E5584F; }
+  @media (max-width:520px){
+    .sg-row{ grid-template-columns: 22px minmax(0,1fr) 34px; }
+    .sg-status{ grid-column:2 / span 2; grid-row:2; text-align:left; }
+    .sg-row .rec-copy{ grid-column:3; grid-row:1; }
+  }
+
+  /* ---------- 建議種植順序：懸浮在旁邊的面板（不擋住頁面，可一邊滑動一邊看） ---------- */
+  .sg-dock{
+    position:fixed; z-index:85;
+    right:76px; bottom:calc(18px + env(safe-area-inset-bottom, 0px));
+    width:min(400px, calc(100vw - 92px));
+    max-height:min(72vh, 600px);
+    display:none; flex-direction:column;
+    background:var(--cream); border-radius:20px;
+    box-shadow:0 8px 0 rgba(39,97,72,0.16), 0 10px 26px rgba(43,70,54,0.28);
+    overflow:hidden;
+  }
+  .sg-dock.open{ display:flex; }
+  .sg-dock-head{
+    display:flex; align-items:center; justify-content:space-between; gap:8px;
+    padding:10px 12px; background:var(--leaf); color:#fff; flex:0 0 auto;
+  }
+  .sg-dock-title{ font-family:"Baloo 2","Zen Maru Gothic",sans-serif; font-weight:800; font-size:15px; display:inline-flex; align-items:center; gap:8px; }
+  .sg-dock-title .rec-count{ background:#fff; color:var(--leaf-deep); }
+  .sg-dock-title .rec-count.alert{ background:#E5584F; color:#fff; }
+  .sg-dock-close{
+    border:none; cursor:pointer; border-radius:999px; padding:5px 12px;
+    font-family:"Zen Maru Gothic",sans-serif; font-weight:700; font-size:12.5px;
+    background:rgba(255,255,255,0.22); color:#fff;
+  }
+  .sg-dock-body{ overflow-y:auto; padding:10px; margin:0; flex:1 1 auto; }
+  .fab{ position:relative; }
+  .fab-badge{
+    position:absolute; top:-4px; right:-4px; min-width:20px; height:20px; padding:0 5px;
+    border-radius:999px; background:#E5584F; color:#fff; font-size:11.5px; font-weight:800;
+    font-family:"Baloo 2",sans-serif; line-height:20px; text-align:center;
+    box-shadow:0 2px 0 rgba(0,0,0,0.15);
+  }
+
   /* ---------- floating shortcut buttons ---------- */
   .fab-group{
     position:fixed; right:16px; bottom:calc(18px + env(safe-area-inset-bottom, 0px));
@@ -1097,11 +1151,20 @@
   </section>
 
   <div class="fab-group" aria-label="快速跳轉">
+    <button type="button" class="fab" id="fabSg" title="建議種植順序" aria-label="建議種植順序" aria-expanded="false">🧭<span class="fab-badge" id="fabSgBadge" style="display:none;"></span></button>
     <button type="button" class="fab" id="fabOdds" title="開花機率統計表" aria-label="開花機率統計表">📊</button>
     <button type="button" class="fab" id="fabCal" title="開花日程" aria-label="開花日程">📅</button>
     <button type="button" class="fab" id="fabRecords" title="跳到種植紀錄" aria-label="跳到種植紀錄">🌱</button>
     <button type="button" class="fab" id="fabTop" title="回到最上面" aria-label="回到最上面">⬆️</button>
   </div>
+
+  <aside class="sg-dock" id="sgDock" aria-label="建議種植順序">
+    <div class="sg-dock-head">
+      <span class="sg-dock-title">🧭 建議種植順序 <span class="rec-count" id="sgCount" title="需要優先去種的田">0</span></span>
+      <button type="button" class="sg-dock-close" id="sgDockClose" aria-label="收合">收合 ▾</button>
+    </div>
+    <div class="rec-list sg-dock-body" id="sgList"></div>
+  </aside>
 
   <section class="sign">
     <h2>🧺 收成小提醒</h2>
@@ -1268,6 +1331,10 @@
   let recExpanded = false;  // 種植紀錄：false = 只看最近 10 筆，true = 展開到最近 50 筆
   const REC_COLLAPSED_COUNT = 10;
   const REC_EXPANDED_COUNT = 50;
+  let lastPlantedMap = {}; // 每個花田最近一次種植時間（雲端算好的，不受種植紀錄 50 筆上限影響）
+  let sgExpanded = false;
+  const SG_COLLAPSED_COUNT = 8;
+  const NO_TRAIL_MS = 5 * 24 * 60 * 60 * 1000; // 超過 5 天沒種植就沒有花痕
   let records = [];        // 種植紀錄：每個花田最近一次的種植（倒數結束後也會保留）
   let isAdmin = false;      // true = 高階管理員(owner) 或 已認證皮友(member)，兩者都能操作倒數/花種/花苗花苞/隱藏
   let isOwner = false;      // true = 只有高階管理員(站長)，用來限制「查看＋複製路徑網址」這個獨立區塊
@@ -1358,6 +1425,7 @@
       if(versionAtStart !== dataVersion || pendingOps > 0) return;
       if(data.ok){
         flowers = data.fields.map(normalizeField);
+        lastPlantedMap = data.lastPlanted || {};
         records = (data.records || []).map(r => ({
           id: r.id,
           name: r.name,
@@ -1906,6 +1974,139 @@
 
   let lastPhaseById = {};
 
+  // ---------- 建議種植順序 ----------
+  // 規則：隱藏的花田不計入；正在倒數中的花田剛種過，不列入；
+  // 其餘（空閒待命、倒數已結束）依「距離上次種植紀錄」由久到近排序，越久沒種越前面。
+  function lastPlantedAt(f){
+    let t = Number(lastPlantedMap[f.id]) || 0;
+    if(f.cooldownStart && Number(f.cooldownStart) > t) t = Number(f.cooldownStart);
+    records.forEach(r => { if(r.id === f.id && r.startedAt && r.startedAt > t) t = r.startedAt; });
+    return t;
+  }
+  function formatSpan(ms){
+    const totalMin = Math.max(0, Math.floor(ms / 60000));
+    const d = Math.floor(totalMin / 1440);
+    const h = Math.floor((totalMin % 1440) / 60);
+    const m = totalMin % 60;
+    if(d > 0) return `${d} 天 ${h} 小時`;
+    if(h > 0) return `${h} 小時 ${m} 分`;
+    return `${m} 分鐘`;
+  }
+
+  function renderSuggest(){
+    const listEl = document.getElementById('sgList');
+    const countEl = document.getElementById('sgCount');
+    if(!listEl) return;
+    const now = Date.now();
+
+    const scope = flowers.filter(f => !f.hidden &&
+      (activeRegion === "全部" || regionGroup(f.region) === activeRegion));
+    const plantable = scope.filter(f => {
+      const p = getFlowerPhase(f);
+      return p === 'idle' || p === 'expired';
+    });
+    const countingN = scope.length - plantable.length;
+
+    const nameCmpSg = (a, b) => String(a.name).localeCompare(String(b.name), 'zh-Hant', { numeric:true });
+    const items = plantable
+      .map(f => ({ f: f, last: lastPlantedAt(f) }))
+      .sort((a, b) => (a.last - b.last) || nameCmpSg(a.f, b.f)); // 沒有紀錄(0)排最前面
+
+    const tierOf = (it) => {
+      if(!it.last) return 'none';
+      const remain = it.last + NO_TRAIL_MS - now;
+      if(remain <= 0) return 'lost';
+      if(remain < 24 * 3600 * 1000) return 'urgent';
+      if(remain < 48 * 3600 * 1000) return 'warn';
+      return 'ok';
+    };
+    const urgentN = items.filter(it => { const t = tierOf(it); return t === 'lost' || t === 'urgent' || t === 'none'; }).length;
+    countEl.textContent = urgentN;
+    countEl.classList.toggle('alert', urgentN > 0);
+    const badge = document.getElementById('fabSgBadge');
+    badge.textContent = urgentN;
+    badge.style.display = urgentN > 0 ? '' : 'none';
+
+    if(items.length === 0){
+      listEl.innerHTML = `<div class="rec-empty">${scope.length ? '目前每個田都在倒數中，沒有需要建議的花田' : '沒有可以建議的花田'}</div>`;
+      return;
+    }
+
+    const shown = sgExpanded ? items : items.slice(0, SG_COLLAPSED_COUNT);
+    const rows = shown.map((it, i) => {
+      const f = it.f;
+      const tier = tierOf(it);
+      let main, sub;
+      if(tier === 'none'){
+        main = '🆕 尚無種植紀錄';
+        sub = '建議先去種，建立紀錄';
+      } else {
+        const remain = it.last + NO_TRAIL_MS - now;
+        sub = `上次 ${formatCheckedTime(it.last)}　已 ${formatSpan(now - it.last)}`;
+        if(tier === 'lost') main = `🔴 已超過 5 天，花痕消失`;
+        else if(tier === 'urgent') main = `🟠 花痕剩 ${formatSpan(remain)}`;
+        else if(tier === 'warn') main = `🟡 花痕剩 ${formatSpan(remain)}`;
+        else main = `🟢 花痕剩 ${formatSpan(remain)}`;
+      }
+      const copyBtn = f.coord
+        ? `<button type="button" class="rec-copy" data-id="${escapeHtml(String(f.id))}" title="複製座標" aria-label="複製 ${escapeHtml(f.name)} 的座標">📋</button>`
+        : `<span class="rec-copy-ph"></span>`;
+      return `<div class="sg-row ${tier}">
+        <span class="sg-rank">${i + 1}</span>
+        <div class="sg-name">${escapeHtml(f.name)}<small>${escapeHtml(f.region || '其他')}${f.flowerType ? ' · 🌼 ' + escapeHtml(f.flowerType) : ''}</small></div>
+        <div class="sg-status">${main}<small>${sub}</small></div>
+        ${copyBtn}
+      </div>`;
+    }).join('');
+
+    const more = items.length > SG_COLLAPSED_COUNT
+      ? (sgExpanded
+          ? `<button type="button" class="rec-more" id="sgMore">收合，只看前 ${SG_COLLAPSED_COUNT} 個</button>`
+          : `<button type="button" class="rec-more" id="sgMore">展開全部（共 ${items.length} 個）</button>`)
+      : '';
+
+    listEl.innerHTML = rows + more + `<div class="sg-note">
+      依「距離上次種植紀錄」排序，越久沒種越前面；超過 5 天沒種植就沒有花痕，容易被搶田。
+      ${countingN ? `另有 ${countingN} 個花田正在倒數中，剛種過所以不列入。` : ''}隱藏的花田不計入。
+      ${activeRegion !== '全部' ? `（目前只顯示「${escapeHtml(activeRegion)}」）` : ''}
+    </div>`;
+  }
+
+  // 面板展開／收合（記住上次的狀態）；面板不擋頁面，展開時仍可以滑動、操作後面的畫面
+  const SG_OPEN_KEY = 'fo_sg_open_v1';
+  function setSgDock(open){
+    document.getElementById('sgDock').classList.toggle('open', open);
+    document.getElementById('fabSg').setAttribute('aria-expanded', open ? 'true' : 'false');
+    try{ localStorage.setItem(SG_OPEN_KEY, open ? '1' : '0'); } catch(err){}
+    if(open) renderSuggest();
+  }
+  document.getElementById('fabSg').addEventListener('click', () => {
+    setSgDock(!document.getElementById('sgDock').classList.contains('open'));
+  });
+  document.getElementById('sgDockClose').addEventListener('click', () => setSgDock(false));
+  try{
+    if(localStorage.getItem(SG_OPEN_KEY) === '1') setSgDock(true);
+  } catch(err){}
+
+  document.getElementById('sgList').addEventListener('click', (e) => {
+    const copyBtn = e.target && e.target.closest ? e.target.closest('.rec-copy') : null;
+    if(copyBtn){
+      const f = flowers.find(x => x.id === copyBtn.dataset.id);
+      if(f && f.coord){
+        copyToClipboard(f.coord, () => {
+          copyBtn.textContent = '✅';
+          copyBtn.classList.add('copied');
+          setTimeout(() => { copyBtn.textContent = '📋'; copyBtn.classList.remove('copied'); }, 1400);
+        });
+      }
+      return;
+    }
+    if(e.target && e.target.id === 'sgMore'){
+      sgExpanded = !sgExpanded;
+      renderSuggest();
+    }
+  });
+
   // ---------- 一鍵清除已倒數結束的花田（管理員） ----------
   function getExpiredFields(){
     return flowers.filter(f => getFlowerPhase(f) === 'expired');
@@ -2387,6 +2588,7 @@
     }
 
     renderRecords();
+    renderSuggest();
     updateBulkBar();
     updateAllCountdowns();
   }
@@ -2656,6 +2858,7 @@
 
   setInterval(updateAllCountdowns, 1000);
   setInterval(tickRecords, 1000);
+  setInterval(renderSuggest, 60000);
   setInterval(flushPending, 1000);
 
   function copyToClipboard(text, onDone){
