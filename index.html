@@ -3,673 +3,196 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-
-<title>🌸 沐光花語｜花田小屋｜入口</title>
+<title>🌸 沐光花語｜入口</title>
 
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@500;600;700;800&family=Zen+Maru+Gothic:wght@400;500;700;900&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;800&family=Zen+Maru+Gothic:wght@400;500;700;900&display=swap" rel="stylesheet">
 
 <style>
   :root{
     --cream:#FFF6E8;
-    --cream-deep:#FBE9CC;
     --leaf:#3E9166;
     --leaf-deep:#276148;
     --ink:#2B4636;
     --pink:#FF7FA8;
-    --pink-deep:#E85D8D;
     --yellow:#FFC93C;
     --sky:#5FC1DE;
-    --purple:#B080E0;
     --white:#FFFFFF;
-
-    --shadow:
-      0 7px 0 rgba(39,97,72,.13);
-
-    --soft-shadow:
-      0 4px 0 rgba(39,97,72,.10);
+    --shadow:0 5px 0 rgba(39,97,72,.13);
   }
 
-  *{
-    box-sizing:border-box;
-  }
-
-  html{
-    scroll-behavior:smooth;
-  }
+  *{box-sizing:border-box}
+  html{scroll-behavior:smooth}
 
   body{
     margin:0;
     min-height:100vh;
     overflow-x:hidden;
-
-    font-family:
-      "Zen Maru Gothic",
-      "Noto Sans TC",
-      sans-serif;
-
+    font-family:"Zen Maru Gothic","Noto Sans TC",sans-serif;
     color:var(--ink);
-
     background:
-      radial-gradient(
-        circle at 8% 12%,
-        rgba(255,201,60,.20),
-        transparent 30%
-      ),
-      radial-gradient(
-        circle at 92% 10%,
-        rgba(255,127,168,.18),
-        transparent 32%
-      ),
-      radial-gradient(
-        circle at 50% 92%,
-        rgba(95,193,222,.16),
-        transparent 36%
-      ),
+      radial-gradient(circle at 8% 10%,rgba(255,201,60,.20),transparent 30%),
+      radial-gradient(circle at 92% 8%,rgba(255,127,168,.18),transparent 32%),
+      radial-gradient(circle at 50% 95%,rgba(95,193,222,.16),transparent 36%),
       var(--cream);
   }
 
-  /* =========================
-     漂浮裝飾
-  ========================= */
-
-  .float{
-    position:fixed;
-    z-index:0;
-    pointer-events:none;
-    opacity:.55;
-
-    font-size:clamp(22px,3vw,34px);
-
-    animation:
-      floating 7s ease-in-out infinite;
-  }
-
-  .f1{
-    top:8%;
-    left:4%;
-  }
-
-  .f2{
-    top:25%;
-    right:5%;
-    animation-delay:1s;
-  }
-
-  .f3{
-    top:62%;
-    left:2%;
-    animation-delay:2s;
-  }
-
-  .f4{
-    bottom:12%;
-    right:6%;
-    animation-delay:3s;
-  }
-
-  .f5{
-    top:45%;
-    right:1%;
-    font-size:20px;
-    animation-delay:1.8s;
-  }
-
-  @keyframes floating{
-    0%,100%{
-      transform:
-        translateY(0)
-        rotate(-5deg);
-    }
-
-    50%{
-      transform:
-        translateY(-20px)
-        rotate(7deg);
-    }
-  }
-
-  /* =========================
-     主容器
-  ========================= */
-
   .wrap{
-    position:relative;
-    z-index:1;
-
-    width:min(1080px, calc(100% - 40px));
-
+    width:min(1000px,calc(100% - 32px));
     margin:0 auto;
-
-    padding:
-      28px
-      0
-      70px;
+    padding:22px 0 36px;
   }
 
-  /* =========================
-     花朵頂部
-  ========================= */
-
-  .flowers{
-    display:flex;
-    justify-content:center;
-    align-items:center;
-    gap:10px;
-
-    margin-bottom:8px;
-  }
-
-  .flowers span{
-    display:inline-block;
-
-    font-size:
-      clamp(18px,2.5vw,28px);
-
-    animation:
-      pop .6s
-      cubic-bezier(.34,1.56,.64,1)
-      forwards;
-
-    transform:scale(0);
-  }
-
-  .flowers span:nth-child(1){animation-delay:.05s;}
-  .flowers span:nth-child(2){animation-delay:.12s;}
-  .flowers span:nth-child(3){animation-delay:.19s;}
-  .flowers span:nth-child(4){animation-delay:.26s;}
-  .flowers span:nth-child(5){animation-delay:.33s;}
-  .flowers span:nth-child(6){animation-delay:.40s;}
-  .flowers span:nth-child(7){animation-delay:.47s;}
-
-  @keyframes pop{
-    0%{
-      transform:
-        scale(0)
-        rotate(-30deg);
-      opacity:0;
-    }
-
-    70%{
-      transform:
-        scale(1.25)
-        rotate(8deg);
-      opacity:1;
-    }
-
-    100%{
-      transform:
-        scale(1)
-        rotate(0);
-      opacity:1;
-    }
-  }
-
-  /* =========================
-     Hero
-  ========================= */
-
+  /* ===== Hero（精簡） ===== */
   .hero{
     text-align:center;
-
-    padding:
-      12px
-      0
-      34px;
+    padding:0 0 18px;
   }
 
-  .mascot{
-    width:78px;
-    height:78px;
-
-    margin:0 auto 8px;
-
-    display:flex;
-    align-items:center;
-    justify-content:center;
-
-    font-size:54px;
-
-    animation:
-      mascot-bob
-      2.5s
-      ease-in-out
-      infinite;
-  }
-
-  @keyframes mascot-bob{
-    0%,100%{
-      transform:
-        translateY(0)
-        rotate(-3deg);
-    }
-
-    50%{
-      transform:
-        translateY(-8px)
-        rotate(3deg);
-    }
+  .hero-top{
+    font-size:22px;
+    letter-spacing:6px;
+    margin-bottom:2px;
   }
 
   h1{
     margin:0;
-
-    font-family:
-      "Baloo 2",
-      "Zen Maru Gothic",
-      sans-serif;
-
-    font-size:
-      clamp(38px,7vw,64px);
-
-    line-height:1.05;
-
+    font-family:"Baloo 2","Zen Maru Gothic",sans-serif;
+    font-size:clamp(32px,6vw,46px);
+    line-height:1.1;
     font-weight:800;
-
     letter-spacing:1px;
-
     color:var(--leaf-deep);
-
-    text-shadow:
-      4px 4px 0 var(--white);
+    text-shadow:3px 3px 0 var(--white);
   }
 
   .hero-sub{
-    margin:
-      14px
-      auto
-      0;
-
-    max-width:600px;
-
+    margin:6px 0 0;
     color:#648070;
-
-    font-size:
-      clamp(14px,2vw,17px);
-
-    line-height:1.8;
-  }
-
-  .welcome{
-    display:inline-flex;
-    align-items:center;
-    gap:6px;
-
-    margin-top:18px;
-
-    padding:7px 17px;
-
-    border:
-      2px dashed
-      var(--leaf);
-
-    border-radius:999px;
-
-    background:rgba(255,255,255,.8);
-
-    color:var(--leaf-deep);
-
     font-size:13px;
-    font-weight:700;
   }
 
-  /* =========================
-     主入口
-  ========================= */
-
+  /* ===== 入口卡片 ===== */
   .entrances{
     display:grid;
-
-    grid-template-columns:
-      repeat(2, minmax(0,1fr));
-
-    gap:22px;
-
-    max-width:850px;
-
-    margin:0 auto;
+    grid-template-columns:repeat(5,minmax(0,1fr));
+    gap:12px;
   }
 
   .entrance{
-    position:relative;
+    display:flex;
+    flex-direction:column;
+    align-items:center;
+    text-align:center;
+    gap:4px;
 
-    min-height:255px;
-
-    padding:28px 26px 25px;
-
+    padding:14px 8px 12px;
     text-decoration:none;
-
     color:inherit;
 
     background:var(--white);
-
-    border-radius:26px;
-
-    border:
-      3px solid
-      rgba(39,97,72,.06);
-
+    border:2px solid rgba(62,145,102,.18);
+    border-radius:18px;
     box-shadow:var(--shadow);
 
-    overflow:hidden;
-
-    transition:
-      transform .22s ease,
-      box-shadow .22s ease;
-  }
-
-  .entrance::after{
-    content:"";
-
-    position:absolute;
-
-    width:130px;
-    height:130px;
-
-    border-radius:50%;
-
-    right:-40px;
-    bottom:-50px;
-
-    background:
-      rgba(255,201,60,.15);
+    transition:transform .2s ease,box-shadow .2s ease;
   }
 
   .entrance:hover{
-    transform:translateY(-7px);
-
-    box-shadow:
-      0 13px 0
-      rgba(39,97,72,.14);
+    transform:translateY(-4px);
+    box-shadow:0 9px 0 rgba(39,97,72,.14);
   }
 
-  .entrance:active{
-    transform:
-      translateY(-2px);
-  }
-
-  .entrance.main{
-    border-color:
-      rgba(62,145,102,.20);
-  }
-
-  .entrance.secondary{
-    border-color:
-      rgba(255,127,168,.18);
-  }
+  .entrance:active{transform:translateY(-1px)}
 
   .entrance-icon{
-    width:72px;
-    height:72px;
-
+    width:48px;
+    height:48px;
     display:flex;
     align-items:center;
     justify-content:center;
-
-    border-radius:20px;
-
-    margin-bottom:15px;
-
-    font-size:42px;
-
-    background:
-      linear-gradient(
-        135deg,
-        #EAF6EE,
-        #FFF6E8
-      );
-  }
-
-  .secondary .entrance-icon{
-    background:
-      linear-gradient(
-        135deg,
-        #FFF0F5,
-        #FFF8E9
-      );
+    border-radius:14px;
+    font-size:28px;
+    background:linear-gradient(135deg,#EAF6EE,#FFF6E8);
   }
 
   .entrance h2{
-    margin:0 0 7px;
-
-    font-family:
-      "Baloo 2",
-      sans-serif;
-
-    font-size:27px;
-
+    margin:2px 0 0;
+    font-size:15px;
+    line-height:1.3;
+    font-weight:900;
     color:var(--leaf-deep);
-  }
-
-  .secondary h2{
-    color:var(--pink-deep);
   }
 
   .entrance p{
     margin:0;
-
     color:#789080;
-
-    font-size:14px;
-
-    line-height:1.8;
+    font-size:11.5px;
+    line-height:1.5;
   }
 
-  .enter{
-    display:inline-flex;
-    align-items:center;
-    gap:5px;
-
-    margin-top:18px;
-
-    padding:7px 13px;
-
-    border-radius:999px;
-
-    background:#EFF7F1;
-
-    color:var(--leaf-deep);
-
-    font-size:12px;
-    font-weight:800;
-  }
-
-  .secondary .enter{
-    background:#FFF0F5;
-    color:var(--pink-deep);
-  }
-
-  /* =========================
-     花田狀態小卡
-  ========================= */
-
-  .status-box{
-    max-width:850px;
-
-    margin:
-      24px
-      auto
-      0;
-
-    padding:
-      17px
-      20px;
-
-    display:flex;
-    align-items:center;
-    justify-content:center;
-
-    gap:10px;
-
-    background:
-      rgba(255,255,255,.72);
-
-    border:
-      2px dashed
-      #D5E5D9;
-
-    border-radius:18px;
-
-    color:#688273;
-
-    font-size:13px;
-
-    text-align:center;
-  }
-
-  .status-dot{
-    width:9px;
-    height:9px;
-
-    flex-shrink:0;
-
-    border-radius:50%;
-
-    background:#62B77F;
-
-    box-shadow:
-      0 0 0 5px
-      rgba(98,183,127,.13);
-  }
-
-  /* =========================
-     使用提醒
-  ========================= */
-
+  /* ===== 小提醒（精簡） ===== */
   .notice{
-    max-width:850px;
-
-    margin:
-      42px
-      auto
-      0;
-
-    padding:
-      23px
-      25px;
-
-    border-radius:20px;
-
-    background:
-      linear-gradient(
-        180deg,
-        #C99A5B,
-        #B7864A
-      );
-
+    margin:22px 0 0;
+    padding:14px 18px;
+    border-radius:16px;
+    background:linear-gradient(180deg,#C99A5B,#B7864A);
     color:#FFF3DD;
-
-    box-shadow:
-      0 7px 0 #8E6437;
+    box-shadow:0 5px 0 #8E6437;
   }
 
   .notice-title{
-    display:flex;
-    align-items:center;
-    gap:8px;
-
-    margin-bottom:11px;
-
-    font-family:
-      "Baloo 2",
-      sans-serif;
-
-    font-size:20px;
+    margin-bottom:6px;
+    font-family:"Baloo 2",sans-serif;
+    font-size:16px;
     font-weight:800;
   }
 
   .notice p{
     margin:0;
-
-    font-size:13px;
-
-    line-height:1.8;
-
-    opacity:.96;
+    font-size:12.5px;
+    line-height:1.7;
   }
 
-  .notice strong{
-    color:#FFF;
-  }
-
-  /* =========================
-     Footer
-  ========================= */
+  .notice strong{color:#FFF}
 
   footer{
-    margin-top:34px;
-
+    margin-top:18px;
     text-align:center;
-
     color:#9AA88E;
-
-    font-size:12px;
-
-    line-height:1.8;
+    font-size:11.5px;
+    line-height:1.7;
   }
 
-  .footer-flower{
-    font-size:20px;
-
-    margin-bottom:6px;
+  /* ===== RWD ===== */
+  @media(max-width:860px){
+    .entrances{grid-template-columns:repeat(3,minmax(0,1fr))}
   }
 
-  /* =========================
-     RWD
-  ========================= */
+  @media(max-width:560px){
+    .wrap{width:min(100% - 24px,1000px);padding-top:16px}
+    .hero{padding-bottom:12px}
+    .hero-sub{font-size:12px}
 
-  @media(max-width:700px){
+    .entrances{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
 
-    .wrap{
-      width:min(100% - 28px, 1080px);
-
-      padding-top:20px;
-    }
-
-    .entrances{
-      grid-template-columns:1fr;
-
-      gap:17px;
-    }
-
+    /* 手機：圖示在左、標題在右，單行精簡，隱藏說明文字 */
     .entrance{
-      min-height:auto;
-
-      padding:23px 21px;
+      flex-direction:row;
+      justify-content:flex-start;
+      text-align:left;
+      gap:10px;
+      padding:10px;
     }
-
-    .status-box{
-      font-size:12px;
-    }
-  }
-
-  @media(max-width:430px){
-
-    h1{
-      font-size:40px;
-    }
-
-    .hero-sub{
-      font-size:13px;
-    }
-
-    .flowers{
-      gap:6px;
-    }
-
-    .flowers span{
-      font-size:19px;
-    }
+    .entrance-icon{width:40px;height:40px;font-size:23px;flex-shrink:0}
+    .entrance h2{margin:0;font-size:14px}
+    .entrance p{display:none}
   }
 
   @media(prefers-reduced-motion:reduce){
-
-    *,
-    *::before,
-    *::after{
+    *,*::before,*::after{
       animation-duration:.01ms !important;
-      animation-iteration-count:1 !important;
       transition-duration:.01ms !important;
     }
   }
@@ -677,383 +200,96 @@
 </head>
 
 <body>
-
-<!-- 飄浮的小葉子 -->
-<span class="float f1">🍃</span>
-<span class="float f2">🌱</span>
-<span class="float f3">🍃</span>
-<span class="float f4">🌱</span>
-<span class="float f5">🌿</span>
-
-
 <div class="wrap">
 
-  <!-- 頂部花朵 -->
-  <div class="flowers" aria-hidden="true">
-    <span>🌸</span>
-    <span>🌼</span>
-    <span>🌷</span>
-    <span>🌺</span>
-    <span>🌻</span>
-    <span>🪻</span>
-    <span>🌸</span>
-  </div>
-
-
-  <!-- Hero -->
   <header class="hero">
-
-    <div class="mascot">
-      🌱
-    </div>
-
+    <div class="hero-top" aria-hidden="true">🌸🌼🌷🌺🌻</div>
     <h1>沐光花語</h1>
-
-    <p class="hero-sub">
-      歡迎來到沐沐的小小花田 🌷<br>
-      這裡記錄著花田、開花時間，以及大家一起收成的小小足跡。
-    </p>
-
-    <div class="welcome">
-      🌿 今日也一起好好種花吧
-    </div>
-
+    <p class="hero-sub">歡迎來到沐沐的小小花田 🌱 今日也一起好好種花吧</p>
   </header>
 
-
-  <!-- 入口 -->
   <main>
-
     <section class="entrances">
 
-      <!-- 花田觀測 -->
-      <a
-        class="entrance main"
-        href="pikmin-flower-announcement 0821.html"
-      >
-
-        <div class="entrance-icon">
-          🌸
-        </div>
-
+      <a class="entrance" href="pikmin-flower-announcement 0821.html">
+        <div class="entrance-icon">🌸</div>
         <h2>花田觀測</h2>
-
-        <p>
-          查看目前的花田公告、所在地區與座標，
-          也可以查看開花與收成狀態。
-        </p>
-
-        <span class="enter">
-          進入花田 →
-        </span>
-
+        <p>花田公告、座標與開花收成狀態</p>
       </a>
 
-
-      <!-- 友田手記 -->
-      <a
-        class="entrance main"
-        href="pikmin-garden.html"
-        id="diaryEntrance"
-      >
-
-        <div class="entrance-icon">
-          📝
-        </div>
-
+      <a class="entrance" href="pikmin-garden.html">
+        <div class="entrance-icon">📝</div>
         <h2>友田手記</h2>
-
-        <p>
-          登記花友的種植紀錄，
-          花田冷卻、採果倒數一目瞭然，
-          讓每一果都不會被遺忘。
-        </p>
-
-        <span class="enter">
-          打開手記 →
-        </span>
-
+        <p>花友種植紀錄與採果倒數</p>
       </a>
 
-      
-      <!-- 強開登記 -->
-      <a
-        class="entrance main"
-        href="沐沐強開登記.html"
-      >
-
-        <div class="entrance-icon">
-          🌼
-        </div>
-
+      <a class="entrance" href="沐沐強開登記.html">
+        <div class="entrance-icon">🌼</div>
         <h2>強開登記</h2>
-
-        <p>
-          強開團 網頁測試中
-        </p>
-
-        <span class="enter">
-          前往登記 →
-        </span>
-
+        <p>強開團登記（測試中）</p>
       </a>
 
+      <a class="entrance" href="精華花瓣庫存紀錄.html">
+        <div class="entrance-icon">🪻</div>
+        <h2>精華花瓣庫存</h2>
+        <p>記錄手上的精華花瓣</p>
+      </a>
 
-      <!-- 精華花瓣庫存紀錄 -->
-      <a
-        class="entrance main"
-        href="精華花瓣庫存紀錄.html"
-      >
-
-        <div class="entrance-icon">
-          🪻
-        </div>
-
-        <h2>精華花瓣庫存紀錄</h2>
-
-        <p>
-          記錄花瓣庫存，隨時掌握目前手上的精華花瓣。
-        </p>
-
-        <span class="enter">
-          盤點庫存 →
-        </span>
-
- <!-- 活動資訊 -->
-      <a
-        class="entrance main"
-        href="https://mumudesuu.github.io/PikminbloomEvent/"
-        id="diaryEntrance"
-      >
-
-        <div class="entrance-icon">
-          🎮
-        </div>
-
+      <a class="entrance" href="https://mumudesuu.github.io/PikminbloomEvent/">
+        <div class="entrance-icon">🎮</div>
         <h2>活動資訊</h2>
-
-        <p>
-          記錄每一個活動日期
-        </p>
-
-        <span class="enter">
-          參加活動 →
-        </span>
-
+        <p>記錄每一個活動日期</p>
       </a>
-        
-      <!-- 座標剪貼簿 -->
-      <a
-        class="entrance main"
-        href="座標剪貼簿.html"
-      >
 
-        <div class="entrance-icon">
-          🛬
-        </div>
-
+      <a class="entrance" href="座標剪貼簿.html">
+        <div class="entrance-icon">🛬</div>
         <h2>座標剪貼簿</h2>
-
-        <p>
-          把想去的座標收進剪貼簿，隨手整理、一鍵複製，不再到處找座標。
-        </p>
-
-        <span class="enter">
-          立刻起飛 →
-        </span>
-
-        
+        <p>收進座標，一鍵複製</p>
       </a>
 
+      <a class="entrance" href="座標整理.html">
+        <div class="entrance-icon">🧹</div>
+        <h2>座標整理</h2>
+        <p>過濾雜亂文字，只留座標</p>
       </a>
 
-      
-      <!-- 地圖手帳 -->
-      <a
-        class="entrance main"
-        href="pikmin-postcard-journal.html"
-      >
+      <a class="entrance" href="GPX生成.html">
+        <div class="entrance-icon">🗺️</div>
+        <h2>GPX 路徑生成</h2>
+        <p>生成繞圈與收果 GPX 檔</p>
+      </a>
 
-        <div class="entrance-icon">
-          🧭
-        </div>
-
+      <a class="entrance" href="pikmin-postcard-journal.html">
+        <div class="entrance-icon">🧭</div>
         <h2>地圖手帳</h2>
-
-        <p>
-          記錄花點、菇點與隱藏點，收藏明信片與座標，
-          紀錄沐的蒐集進度。
-        </p>
-
-        <span class="enter">
-          開始蒐集 →
-        </span>
-
+        <p>花點、菇點與明信片蒐集</p>
       </a>
 
-        
-      </a>
-
-      
-      <!-- 尋寶指南 -->
-      <a
-        class="entrance main"
-        href="沐光花語_使用說明書.html"
-      >
-
-        <div class="entrance-icon">
-          💡
-        </div>
-
+      <a class="entrance" href="沐光花語_使用說明書.html">
+        <div class="entrance-icon">💡</div>
         <h2>尋寶指南</h2>
-
-        <p>
-          花田觀測及友田手記的使用說明書，
-          看完如果還有不懂可以詢問沐沐。
-        </p>
-
-        <span class="enter">
-          使用說明書 →
-        </span>
-
-      </a>
-
-
-      <!-- 花田規則 -->
-      <a
-        class="entrance secondary"
-        href="#rules"
-      >
-
-        <div class="entrance-icon">
-          🧺
-        </div>
-
-        <h2>花田小屋</h2>
-
-        <p>
-          查看花田使用提醒與收成規則，
-          讓每一朵花都能好好地開完。
-        </p>
-
-        <span class="enter">
-          查看小提醒 →
-        </span>
-
+        <p>花田觀測與友田手記說明書</p>
       </a>
 
     </section>
 
-
-    <!-- 狀態 -->
-    <div class="status-box">
-
-      <span class="status-dot"></span>
-
-      <span>
-        🌱 花田觀測站正常運作中　
-        資料由沐沐親自更新
-      </span>
-
-    </div>
-
-
-    <!-- 小提醒 -->
-    <section
-      class="notice"
-      id="rules"
-    >
-
-      <div class="notice-title">
-        🧺 收成小提醒
-      </div>
-
+    <section class="notice" id="rules">
+      <div class="notice-title">🧺 收成小提醒</div>
       <p>
-        <strong>✗</strong>
-        未經同意請勿轉傳座標，也不要偷田。<br>
-
-        <strong>✗</strong>
-        還是花苗或花苞的田請勿踩踏。<br>
-
-        <strong>✓</strong>
-        開花後 1 小時內可踩果實，手腳要快。<br>
-
-        <strong>✓</strong>
-        花瓣不夠時，派 1 隻皮克敏種花就好。<br>
-
-        <strong>✓</strong>
-        此網站僅顯示首株座標，如需完整路徑請洽沐沐。
+        <strong>✗</strong> 未經同意請勿轉傳座標，也不要偷田。
+        <strong>✗</strong> 還是花苗或花苞的田請勿踩踏。<br>
+        <strong>✓</strong> 開花後 1 小時內可踩果實，手腳要快。
+        <strong>✓</strong> 花瓣不夠時，派 1 隻皮克敏種花就好。<br>
+        <strong>✓</strong> 此網站僅顯示首株座標，如需完整路徑請洽沐沐。
       </p>
-
     </section>
-
   </main>
 
-
-  <!-- Footer -->
   <footer>
-
-    <div class="footer-flower">
-      🌷 🌼 🌸
-    </div>
-
     本頁面僅為沐的花田同好及群友分享交流使用<br>
-
     請愛惜花田，讓沐的種花熱情不滅 🔥
-
   </footer>
 
 </div>
-
-
-<script>
-
-  /*
-   * 讓入口卡片載入時有一點點延遲感
-   */
-  document.querySelectorAll('.entrance').forEach((card, index) => {
-
-    card.style.opacity = '0';
-    card.style.transform = 'translateY(14px)';
-
-    setTimeout(() => {
-
-      card.style.transition =
-        'opacity .5s ease, transform .5s ease';
-
-      card.style.opacity = '1';
-      card.style.transform = 'translateY(0)';
-
-    }, 180 + index * 120);
-
-  });
-
-
-  /*
-   * 點擊「花田小屋」時平滑滑到提醒區
-   */
-  document.querySelector('.secondary').addEventListener(
-    'click',
-    function(e){
-
-      const target =
-        document.querySelector('#rules');
-
-      if(target){
-
-        e.preventDefault();
-
-        target.scrollIntoView({
-          behavior:'smooth',
-          block:'center'
-        });
-
-      }
-
-    }
-  );
-
-</script>
-
 </body>
 </html>
