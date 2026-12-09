@@ -28,14 +28,16 @@ button:disabled{opacity:.45;cursor:default}
 .st b{display:block;font-size:15px;color:var(--ac)}
 .st b.neg{color:#d64545}
 .tm{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:2px}
-#map,#mmap{height:360px;border:1px solid var(--bd);border-radius:10px;z-index:0}
+#map,#mmap,#smap{height:360px;border:1px solid var(--bd);border-radius:10px;z-index:0}
 .pt{width:22px;height:22px;border-radius:50%;color:#fff;font:11px/18px system-ui;text-align:center;border:2px solid #fff}
 #msg{color:var(--ac);font-size:13px;min-height:20px;margin-top:6px}
 .hint{font-size:12px;color:var(--mu)}
 .back{display:inline-block;color:var(--ac);text-decoration:none;font-size:14px;padding:4px 0}
 .drop{border:2px dashed var(--bd);border-radius:10px;padding:18px 10px;text-align:center;color:var(--mu);cursor:pointer;font-size:14px}
 .drop.on{border-color:var(--ac);background:var(--bg)}
-#mmap{margin-top:8px}
+#mmap,#smap{margin-top:8px}
+#scuts{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}
+.bt{display:flex;gap:6px;margin-top:4px;flex-wrap:wrap}
 .mr{display:flex;align-items:center;gap:8px;padding:6px 0;border-bottom:1px solid var(--bd);font-size:13px}
 .mr input{width:auto}.mr button{padding:3px 8px;flex:none}
 .sw{width:14px;height:14px;border-radius:50%;flex:none}
@@ -91,6 +93,14 @@ button:disabled{opacity:.45;cursor:default}
 <div id="map"></div>
 <div class="r"><button class="s" id="ro">🔃 還原最初排序</button><button class="s" id="zr">⌖ 重置畫面</button></div>
 <div class="hint" id="sel">點位：點一個再點另一個即可對調，點空白處取消　虛線圈：40m 感應區</div></div>
+<div class="c" id="sec-split"><h2>✂️ 路徑拆分</h2>
+<div class="hint">使用上方「整理並預覽」後的座標與順序。地圖上的編號就是 P 編號，請依地圖填入每一段結束的點位。</div>
+<label>拆分成幾段</label><select id="sn"></select>
+<div id="scuts" style="margin-top:6px"></div>
+<div class="hint" id="smsg" style="margin-top:6px"></div>
+<div id="smap"></div>
+<div id="sout"></div></div>
+
 <div class="c" id="sec-multi"><h2>🗺️ 多路線比較區</h2>
 <div class="drop" id="drop">⬆️ 拖曳 GPX 檔案到這裡，或點擊選擇檔案<br><span class="hint">可一次選多個，也可以持續加入更多條路線，即時看出路線差異</span></div>
 <input type="file" id="mf" accept=".gpx,.xml" multiple hidden>
@@ -103,6 +113,7 @@ button:disabled{opacity:.45;cursor:default}
 <nav id="fab">
 <button data-t="sec-gen" title="前往：生成路徑（座標輸入與 GPX 下載）">🧭</button>
 <button data-t="sec-read" title="前往：檔案讀取（GPX 轉座標）">📂</button>
+<button data-t="sec-split" title="前往：路徑拆分（把路線拆成多段並下載）">✂️</button>
 <button data-t="sec-multi" title="前往：多路徑比較（上傳多條 GPX 比較）">🗺️</button>
 <button data-t="top" title="回到頁面最上方">⬆️</button>
 </nav>
@@ -125,22 +136,22 @@ function parse(t){const o=[],seen=new Set();let dup=0,bad=0;
 function sortP(p){if(p.length<3)return p.slice();const r=[p[0]],rest=p.slice(1);while(rest.length){const c=r[r.length-1];let bi=0,bd=1e18;rest.forEach((q,i)=>{const d=hav(c,q);if(d<bd){bd=d;bi=i}});r.push(rest.splice(bi,1)[0])}
  let imp=true,g=0;while(imp&&g++<40){imp=false;for(let i=1;i<r.length-1;i++)for(let j=i+1;j<r.length;j++){const a=r[i-1],b=r[i],c=r[j],d=r[j+1];const o=hav(a,b)+(d?hav(c,d):0),n=hav(a,c)+(d?hav(b,d):0);if(n<o-1e-6){r.splice(i,j-i+1,...r.slice(i,j+1).reverse());imp=true}}}return r}
 const clean=s=>s.trim().replace(/[\\/:*?"<>|]/g,"");
-function parts(){return[clean($("fld").value),clean($("plc").value)+cur.length+"朵"].filter(Boolean)}
-const title=v=>v+"_"+parts().join(" ");
-const fname=v=>[v,clean($("fld").value),clean($("plc").value)+cur.length].filter(Boolean).join("_")+".gpx";
+function parts(n=cur.length){return[clean($("fld").value),clean($("plc").value)+n+"朵"].filter(Boolean)}
+const title=(v,n,x)=>v+"_"+parts(n).join(" ")+(x?" "+x:"");
+const fname=(v,n=cur.length,x="")=>[v,clean($("fld").value),clean($("plc").value)+n,x].filter(Boolean).join("_")+".gpx";
 const fnText=()=>"檔名預覽：\n"+fname("收果版")+"\n"+fname("繞圈版");
 const esc=s=>s.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
 for(let i=1;i<=10;i++){const o=document.createElement("option");o.value=i/10;o.textContent=i/10+" 圈（"+i*36+"°）";if(i==6)o.selected=true;$("f2").appendChild(o)}
-function bloom(){const P=cur,r=+$("rad").value||30,lp=Math.max(1,+$("loops").value||1),buf=Math.min(90,Math.max(0,+$("buf").value||0)),two=$("lap").value==="2",f=+$("f2").value,o=[];
+function bloom(P=cur){const r=+$("rad").value||30,lp=Math.max(1,+$("loops").value||1),buf=Math.min(90,Math.max(0,+$("buf").value||0)),two=$("lap").value==="2",f=+$("f2").value,o=[];
  const pass=fr=>P.forEach(c=>{const pv=o.length?o[o.length-1]:c;const a0=(pv[0]===c[0]&&pv[1]===c[1])?0:Math.atan2((pv[1]-c[1])*Math.cos(rd(c[0])),pv[0]-c[0]);
   if(buf>0)o.push(mv(c,r+buf,a0));const tot=fr*lp,n=Math.max(2,Math.round(tot*12));for(let i=0;i<=n;i++)o.push(mv(c,r,a0+2*Math.PI*tot*i/n))});
  pass(1);if(two)pass(f);return o}
-function gpx(path,v){return'<?xml version="1.0" encoding="UTF-8"?>\n<gpx version="1.1" creator="mumugpx">\n  <metadata><name>'+esc(title(v))+'</name></metadata>\n'+path.map((p,i)=>'  <wpt lat="'+p[0]+'" lon="'+p[1]+'"><name>P'+(i+1)+'</name></wpt>').join("\n")+"\n</gpx>"}
+function gpx(path,v,n,x){return'<?xml version="1.0" encoding="UTF-8"?>\n<gpx version="1.1" creator="mumugpx">\n  <metadata><name>'+esc(title(v,n,x))+'</name></metadata>\n'+path.map((p,i)=>'  <wpt lat="'+p[0]+'" lon="'+p[1]+'"><name>P'+(i+1)+'</name></wpt>').join("\n")+"\n</gpx>"}
 function dl(name,data,type){const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([data],{type}));a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000)}
 const msg=t=>$("msg").textContent=t;
 function setText(){last=cur.map(fmt).join("\n");$("in").value=last;$("cnt").textContent=cur.length+" 個座標"}
 const hm=m=>{m=Math.round(m);return m>=60?Math.floor(m/60)+" 時 "+m%60+" 分":m+" 分"};
-function refresh(){const d=len(cur);[17,18,19].forEach(v=>$("t"+v).textContent=hm(d/1000/v*60));$("s2").textContent=(d/1000).toFixed(2)+" km";$("s3").textContent=cen(cur).map(x=>x.toFixed(6)).join(",");$("dl1").disabled=$("dl2").disabled=false;$("fn").textContent=fnText();draw()}
+function refresh(){const d=len(cur);[17,18,19].forEach(v=>$("t"+v).textContent=hm(d/1000/v*60));$("s2").textContent=(d/1000).toFixed(2)+" km";$("s3").textContent=cen(cur).map(x=>x.toFixed(6)).join(",");$("dl1").disabled=$("dl2").disabled=false;$("fn").textContent=fnText();draw();splitSync()}
 function initMap(){map=L.map("map").setView([22.62,120.3],13);
  const t=L.tileLayer("https://api.maptiler.com/maps/streets-v4/{z}/{x}/{y}.png?key="+KEY,{maxZoom:20,attribution:"© MapTiler © OpenStreetMap contributors"}).addTo(map);
  t.once("tileerror",()=>msg("⚠️ 底圖載入失敗，請確認金鑰與允許網域設定"));
@@ -168,7 +179,7 @@ $("go").onclick=()=>{const t=$("in").value,r=parse(t);let p=r.pts;if(!p.length){
 $("rev").onclick=()=>{if(!cur.length)return;cur.reverse();setText();refresh();msg("↕️ 順序已反轉")};
 $("ro").onclick=()=>{if(!orig.length)return;cur=orig.slice();if($("sort").value==="auto")cur=sortP(cur);setText();refresh();msg("🔃 已還原最初排序")};
 $("cp").onclick=()=>{const v=$("in").value;(navigator.clipboard?navigator.clipboard.writeText(v):Promise.reject()).then(()=>msg("📋 已複製"),()=>{$("in").select();document.execCommand("copy");msg("📋 已複製")})};
-$("clr").onclick=()=>{$("in").value="";last="";cur=[];orig=[];$("cnt").textContent="0 個座標";layer.clearLayers();["s1","s2","s3","s6","s7","t17","t18","t19"].forEach(i=>{$(i).textContent="-";$(i).className=""});$("s1b").textContent="";$("dl1").disabled=$("dl2").disabled=true;$("fn").textContent="檔名預覽：生成後顯示";msg("")};
+$("clr").onclick=()=>{$("in").value="";last="";cur=[];orig=[];$("cnt").textContent="0 個座標";layer.clearLayers();["s1","s2","s3","s6","s7","t17","t18","t19"].forEach(i=>{$(i).textContent="-";$(i).className=""});$("s1b").textContent="";splitSync();$("dl1").disabled=$("dl2").disabled=true;$("fn").textContent="檔名預覽：生成後顯示";msg("")};
 $("txt").onclick=()=>{if(cur.length)dl(fname("收果版").replace(".gpx",".txt").replace("收果版_",""),cur.map(fmt).join("\n"),"text/plain")};
 $("dl1").onclick=()=>{if(cur.length)dl(fname("收果版"),gpx(cur,"收果版"),"application/gpx+xml")};
 $("dl2").onclick=()=>{if(cur.length)dl(fname("繞圈版"),gpx(bloom(),"繞圈版"),"application/gpx+xml")};
@@ -215,8 +226,41 @@ $("drop").addEventListener("drop",e=>addFiles([...e.dataTransfer.files]));
 $("mclr").onclick=()=>{routes=[];cn=0;$("mmsg").textContent="";mRender()};
 $("mfit").onclick=()=>{mfit=true;mRender()};
 document.querySelectorAll("#fab [data-t]").forEach(b=>b.onclick=()=>{const t=b.dataset.t;if(t==="top")scrollTo({top:0,behavior:"smooth"});else $(t).scrollIntoView({behavior:"smooth",block:"start"})});
+let smap,slayer,sTotal=0,sFit=false;
+function copyText(v,ok){(navigator.clipboard?navigator.clipboard.writeText(v):Promise.reject()).then(()=>ok(),()=>{const t=document.createElement("textarea");t.value=v;document.body.appendChild(t);t.select();document.execCommand("copy");t.remove();ok()})}
+function initS(){for(let i=2;i<=10;i++){const o=document.createElement("option");o.value=i;o.textContent=i+" 段";$("sn").appendChild(o)}
+ smap=L.map("smap").setView([22.62,120.3],13);
+ L.tileLayer("https://api.maptiler.com/maps/streets-v4/{z}/{x}/{y}.png?key="+KEY,{maxZoom:20,attribution:"© MapTiler © OpenStreetMap contributors"}).addTo(smap);slayer=L.layerGroup().addTo(smap);
+ $("sn").onchange=()=>{sBuild();sFit=true;splitRender()}}
+function sBuild(){const n=+$("sn").value,t=cur.length,box=$("scuts");box.innerHTML="";if(!t)return;
+ for(let k=1;k<n;k++){const d=document.createElement("div"),l=document.createElement("label"),i=document.createElement("input");
+  l.textContent="第 "+k+" 段結束於 P";i.type="number";i.min=1;i.max=Math.max(1,t-1);i.value=Math.round(t*k/n);i.className="sc";i.oninput=splitRender;d.append(l,i);box.appendChild(d)}}
+function splitSync(){if(cur.length!==sTotal){sTotal=cur.length;sBuild();sFit=true}splitRender()}
+function splitRender(){slayer.clearLayers();const out=$("sout"),m=$("smsg"),t=cur.length,n=+$("sn").value;out.innerHTML="";
+ if(!t){m.textContent="請先在上方輸入座標並按「整理並預覽」";return}
+ if(t<n){m.textContent="⚠️ 只有 "+t+" 個座標，無法拆成 "+n+" 段";return}
+ const cuts=[...document.querySelectorAll("#scuts .sc")].map(i=>+i.value);
+ if(cuts.length!==n-1||!cuts.every((c,k)=>Number.isInteger(c)&&c>=1&&c<=t-1&&(k===0||c>cuts[k-1]))){m.textContent="⚠️ 拆分點需為 1～"+(t-1)+" 的整數，且由小到大、不重複";return}
+ m.textContent="✅ 共 "+t+" 個點，拆成 "+n+" 段";
+ const b=[0,...cuts,t];
+ for(let k=0;k<n;k++){const pts=cur.slice(b[k],b[k+1]),c=COL[k%COL.length],lb="第"+(k+1)+"段";
+  L.polyline(pts,{color:c,weight:4}).addTo(slayer);
+  pts.forEach((q,j)=>L.marker(q,{interactive:false,icon:L.divIcon({className:"",html:'<div class="pt" style="background:'+c+'">'+(b[k]+j+1)+'</div>',iconSize:[22,22],iconAnchor:[11,11]})}).addTo(slayer));
+  const row=document.createElement("div");row.className="mr";
+  const sw=document.createElement("span");sw.className="sw";sw.style.background=c;
+  const bx=document.createElement("div");bx.style.cssText="flex:1;min-width:0";
+  const nm=document.createElement("div");nm.textContent=lb+"：P"+(b[k]+1)+"–P"+b[k+1]+"（"+pts.length+" 點，"+(len(pts)/1000).toFixed(2)+" km）";
+  const bt=document.createElement("div");bt.className="bt";
+  const mk=(txt,fn)=>{const x=document.createElement("button");x.className="s";x.textContent=txt;x.onclick=fn;bt.appendChild(x)};
+  mk("📋 座標",()=>copyText(pts.map(fmt).join("\n"),()=>{m.textContent="📋 已複製"+lb+"座標"}));
+  mk("⬇️ 收果版",()=>dl(fname("收果版",pts.length,lb),gpx(pts,"收果版",pts.length,lb),"application/gpx+xml"));
+  mk("⬇️ 繞圈版",()=>dl(fname("繞圈版",pts.length,lb),gpx(bloom(pts),"繞圈版",pts.length,lb),"application/gpx+xml"));
+  bx.append(nm,bt);row.append(sw,bx);out.appendChild(row)}
+ if(sFit){smap.fitBounds(L.latLngBounds(cur),{padding:[30,30]});sFit=false}}
 initM();
 initMap();
+initS();
+splitSync();
 </script>
 </body>
 </html>
