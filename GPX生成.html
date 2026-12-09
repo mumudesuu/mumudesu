@@ -133,8 +133,27 @@ function parse(t){const o=[],seen=new Set();let dup=0,bad=0;
  t.split(/\n/).forEach(l=>{l=l.trim();if(!l)return;const m=l.match(/[23456789CFGHJMPQRVWX]{8}\+[23456789CFGHJMPQRVWX]{2,}/i);if(m){add(plus(m[0]));return}
   const n=l.match(/-?\d+(?:\.\d+)?/g);if(n&&n.length>=2){const a=+n[0],b=+n[1];if(Math.abs(a)<=90&&Math.abs(b)<=180){add([a,b]);return}}bad++});
  return{pts:o,dup,bad}}
-function sortP(p){if(p.length<3)return p.slice();const r=[p[0]],rest=p.slice(1);while(rest.length){const c=r[r.length-1];let bi=0,bd=1e18;rest.forEach((q,i)=>{const d=hav(c,q);if(d<bd){bd=d;bi=i}});r.push(rest.splice(bi,1)[0])}
- let imp=true,g=0;while(imp&&g++<40){imp=false;for(let i=1;i<r.length-1;i++)for(let j=i+1;j<r.length;j++){const a=r[i-1],b=r[i],c=r[j],d=r[j+1];const o=hav(a,b)+(d?hav(c,d):0),n=hav(a,c)+(d?hav(b,d):0);if(n<o-1e-6){r.splice(i,j-i+1,...r.slice(i,j+1).reverse());imp=true}}}return r}
+function sortP(p){const n=p.length;if(n<3)return p.slice();
+ const D=new Float64Array(n*n);for(let i=0;i<n;i++)for(let j=i+1;j<n;j++)D[i*n+j]=D[j*n+i]=hav(p[i],p[j]);
+ const d=(a,b)=>D[a*n+b],plen=r=>{let s=0;for(let i=1;i<n;i++)s+=d(r[i-1],r[i]);return s};
+ let seed=20240601;const rnd=()=>{seed=(seed+0x6D2B79F5)|0;let t=Math.imul(seed^seed>>>15,1|seed);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296};
+ function nn(){const r=[0],u=new Uint8Array(n);u[0]=1;for(let k=1;k<n;k++){const c=r[k-1];let bi=-1,bd=1e18;for(let j=0;j<n;j++)if(!u[j]&&D[c*n+j]<bd){bd=D[c*n+j];bi=j}u[bi]=1;r.push(bi)}return r}
+ function two(r){let imp=true;while(imp){imp=false;for(let i=1;i<n-1;i++)for(let j=i+1;j<n;j++){const a=r[i-1],b=r[i],c=r[j],e=j+1<n?r[j+1]:-1;
+  if((d(a,c)+(e>=0?d(b,e):0))<(d(a,b)+(e>=0?d(c,e):0))-1e-9){for(let x=i,y=j;x<y;x++,y--){const t=r[x];r[x]=r[y];r[y]=t}imp=true}}}return r}
+ function oro(r){let imp=true;while(imp){imp=false;
+  for(let sl=1;sl<=3&&!imp;sl++)for(let i=1;i+sl<=n&&!imp;i++){
+   const seg=r.slice(i,i+sl),pv=r[i-1],nx=i+sl<n?r[i+sl]:-1,rem=d(pv,seg[0])+(nx>=0?d(seg[sl-1],nx):0)-(nx>=0?d(pv,nx):0);
+   const base=r.slice(0,i).concat(r.slice(i+sl));let bg=1e-9,bj=-1,br=false;
+   for(let j=0;j<base.length;j++){const a=base[j],b=j+1<base.length?base[j+1]:-1,ab=b>=0?d(a,b):0;
+    for(let rv=0;rv<2;rv++){const f=rv?seg[sl-1]:seg[0],l=rv?seg[0]:seg[sl-1];const g=rem-(d(a,f)+(b>=0?d(l,b):0)-ab);if(g>bg){bg=g;bj=j;br=!!rv}}}
+   if(bj>=0){const sg=br?seg.slice().reverse():seg;r=base.slice(0,bj+1).concat(sg,base.slice(bj+1));imp=true}}}
+  return r}
+ function loc(r){for(;;){const l0=plen(r);r=oro(two(r));if(plen(r)>=l0-1e-9)return r}}
+ let best=loc(nn()),bl=plen(best);
+ if(n>=5){const it=Math.max(60,Math.min(600,Math.round(60000/n))),t0=Date.now();
+  for(let k=0;k<it&&Date.now()-t0<1500;k++){const ix=[];while(ix.length<3){const v=1+Math.floor(rnd()*(n-1));if(!ix.includes(v))ix.push(v)}ix.sort((x,y)=>x-y);
+   let q=best.slice(0,ix[0]).concat(best.slice(ix[1],ix[2]),best.slice(ix[0],ix[1]),best.slice(ix[2]));q=loc(q);const l=plen(q);if(l<bl-1e-9){best=q;bl=l}}}
+ return best.map(i=>p[i])}
 const clean=s=>s.trim().replace(/[\\/:*?"<>|]/g,"");
 function parts(n=cur.length){return[clean($("fld").value),clean($("plc").value)+n+"朵"].filter(Boolean)}
 const title=(v,n,x)=>v+"_"+parts(n).join(" ")+(x?" "+x:"");
