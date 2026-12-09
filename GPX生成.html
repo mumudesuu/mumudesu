@@ -193,7 +193,9 @@ function draw(){layer.clearLayers();L.polyline(cur,{color:"#3f9b5a",weight:3}).a
   L.marker(q,{icon:L.divIcon({className:"",html:'<div class="pt" style="background:'+c+'">'+(i+1)+'</div>',iconSize:[22,22],iconAnchor:[11,11]})}).on("click",()=>pickPt(i)).addTo(layer)});
  if(needFit){fit();needFit=false}}
 $("zr").onclick=()=>{if(cur.length)fit()};
-function showCounts(r){$("s1").textContent=(r.pts.length+r.dup+r.bad)+" 個";$("s1b").textContent="實際使用 "+r.pts.length+" 個";
+let sK=0;
+function s1note(){$("s1b").textContent=sK?"實際使用 "+sK+" 個"+(bufD()>0?"（含前後緩衝兩點，轉出數為 "+(sK+2)+"）":""):""}
+function showCounts(r){$("s1").textContent=(r.pts.length+r.dup+r.bad)+" 個";sK=r.pts.length;s1note();
  [["s7",r.bad],["s6",r.dup]].forEach(([i,n])=>{$(i).textContent=n?"-"+n:"0";$(i).className=n?"neg":""})}
 $("in").oninput=()=>{const r=parse($("in").value);showCounts(r);$("cnt").textContent=r.pts.length+" 個座標"+(r.dup?"（重複 "+r.dup+" 個，生成時移除）":"")};
 $("fld").oninput=$("plc").oninput=()=>{if(cur.length)$("fn").textContent=fnText()};
@@ -206,7 +208,7 @@ $("go").onclick=()=>{const t=$("in").value,r=parse(t);let p=r.pts;if(!p.length){
 $("rev").onclick=()=>{if(!cur.length)return;cur.reverse();setText();refresh();msg("↕️ 順序已反轉")};
 $("ro").onclick=()=>{if(!orig.length)return;cur=orig.slice();if($("sort").value==="auto")cur=sortP(cur);setText();refresh();msg("🔃 已還原最初排序")};
 $("cp").onclick=()=>{const v=$("in").value;(navigator.clipboard?navigator.clipboard.writeText(v):Promise.reject()).then(()=>msg("📋 已複製"),()=>{$("in").select();document.execCommand("copy");msg("📋 已複製")})};
-$("clr").onclick=()=>{$("in").value="";last="";cur=[];orig=[];$("cnt").textContent="0 個座標";layer.clearLayers();["s1","s2","s3","s6","s7","t17","t18","t19"].forEach(i=>{$(i).textContent="-";$(i).className=""});$("s1b").textContent="";splitSync();$("dl1").disabled=$("dl2").disabled=true;$("fn").textContent="檔名預覽：生成後顯示";msg("")};
+$("clr").onclick=()=>{$("in").value="";last="";cur=[];orig=[];$("cnt").textContent="0 個座標";layer.clearLayers();["s1","s2","s3","s6","s7","t17","t18","t19"].forEach(i=>{$(i).textContent="-";$(i).className=""});sK=0;$("s1b").textContent="";splitSync();$("dl1").disabled=$("dl2").disabled=true;$("fn").textContent="檔名預覽：生成後顯示";msg("")};
 $("txt").onclick=()=>{if(cur.length)dl(fname("收果版").replace(".gpx",".txt").replace("收果版_",""),pickPath(cur).map(fmt).join("\n"),"text/plain")};
 $("dl1").onclick=()=>{if(cur.length)dl(fname("收果版"),gpx(pickPath(cur),"收果版"),"application/gpx+xml")};
 $("dl2").onclick=()=>{if(cur.length)dl(fname("繞圈版"),gpx(bloom(),"繞圈版"),"application/gpx+xml")};
@@ -284,7 +286,7 @@ function splitRender(){slayer.clearLayers();const out=$("sout"),m=$("smsg"),t=cu
   mk("⬇️ 繞圈版",()=>dl(fname("繞圈版",pts.length,lb),gpx(bloom(pts),"繞圈版",pts.length,lb),"application/gpx+xml"));
   bx.append(nm,bt);row.append(sw,bx);out.appendChild(row)}
  if(sFit){smap.fitBounds(L.latLngBounds(cur),{padding:[30,30]});sFit=false}}
-$("buf").oninput=()=>{if(cur.length){draw();splitRender()}};
+$("buf").oninput=()=>{s1note();if(cur.length){draw();splitRender()}};
 initM();
 initMap();
 initS();
