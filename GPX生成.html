@@ -26,12 +26,23 @@ button:disabled{opacity:.45;cursor:default}
 .r button{flex:1;min-width:90px}
 .st{display:grid;grid-template-columns:repeat(2,1fr);gap:6px;font-size:13px}
 .st b{display:block;font-size:15px;color:var(--ac)}
-#map{height:360px;border:1px solid var(--bd);border-radius:10px;z-index:0}
+.st b.neg{color:#d64545}
+.tm{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:2px}
+#map,#mmap{height:360px;border:1px solid var(--bd);border-radius:10px;z-index:0}
 .pt{width:22px;height:22px;border-radius:50%;color:#fff;font:11px/18px system-ui;text-align:center;border:2px solid #fff}
 #msg{color:var(--ac);font-size:13px;min-height:20px;margin-top:6px}
 .hint{font-size:12px;color:var(--mu)}
 .back{display:inline-block;color:var(--ac);text-decoration:none;font-size:14px;padding:4px 0}
-#fn{word-break:break-all;font-size:13px;margin-top:8px}
+.drop{border:2px dashed var(--bd);border-radius:10px;padding:18px 10px;text-align:center;color:var(--mu);cursor:pointer;font-size:14px}
+.drop.on{border-color:var(--ac);background:var(--bg)}
+#mmap{margin-top:8px}
+.mr{display:flex;align-items:center;gap:8px;padding:6px 0;border-bottom:1px solid var(--bd);font-size:13px}
+.mr input{width:auto}.mr button{padding:3px 8px;flex:none}
+.sw{width:14px;height:14px;border-radius:50%;flex:none}
+#fab{position:fixed;right:12px;bottom:calc(16px + env(safe-area-inset-bottom,0px));display:flex;flex-direction:column;gap:8px;z-index:2000}
+#fab button{width:44px;height:44px;border-radius:50%;padding:0;font-size:20px;line-height:1;background:var(--card);color:var(--tx);border:1px solid var(--bd);box-shadow:0 2px 8px rgba(0,0,0,.25)}
+#fab button:hover{background:var(--bd)}
+#fn{white-space:pre-line;word-break:break-all;font-size:13px;margin-top:8px}
 </style>
 </head>
 <body>
@@ -40,12 +51,17 @@ button:disabled{opacity:.45;cursor:default}
 <h1>👻 魅影 GPX 生成器</h1>
 <div class="sub">貼上座標，去重、排序，輸出魅影可匯入的收果版 GPX</div>
 
-<div class="c"><h2>🏷 檔名資訊</h2>
+<div class="c" id="sec-gen"><h2>🏷 檔名資訊</h2>
 <div class="g">
 <div><label>田名</label><input id="fld" placeholder="例如：沐田01"></div>
 <div><label>地點</label><input id="plc" placeholder="例如：印度"></div>
 <div><label>🔀 排序</label><select id="sort"><option value="auto">自動排序（最短路徑）</option><option value="paste">依貼上順序</option></select></div>
 <div><label>🎲 座標偏移</label><select id="off"><option value="0">原始座標</option><option value="1">標準偏移（25–55 m）</option><option value="2">大幅度偏移（約 55 m）</option></select></div>
+<div><label>🔁 繞圈</label><select id="lap"><option value="1">繞一整個路徑即停止</option><option value="2">自動跑兩次（第二圈補種）</option></select></div>
+<div><label>第二圈圈數</label><select id="f2"></select></div>
+<div><label>繞圈半徑 (m)</label><input id="rad" type="number" value="30" min="5" max="39"></div>
+<div><label>繞圈數</label><input id="loops" type="number" value="1" min="1" max="5"></div>
+<div><label>緩衝距離 (m)</label><input id="buf" type="number" value="70" min="0" max="90"></div>
 </div>
 <div id="fn" class="hint">檔名預覽：生成後顯示</div></div>
 
@@ -57,15 +73,39 @@ button:disabled{opacity:.45;cursor:default}
 <div id="msg"></div></div>
 
 <div class="c"><div class="st">
-<div>最終座標數<b id="s1">-</b></div><div>預估距離<b id="s2">-</b></div>
-<div>重心<b id="s3">-</b></div><div>起點 P1<b id="s4">-</b></div><div>原貼上座標<b id="s5">-</b></div><div>去除重複<b id="s6">-</b></div><div style="grid-column:1/3">無效行（已忽略）<b id="s7">-</b></div></div>
-<div class="r"><button id="dl" disabled>⬇️ 下載 GPX</button></div></div>
+<div style="grid-column:1/3">總座標數<b id="s1">-</b><div class="hint" id="s1b"></div></div>
+<div style="grid-column:1/3;display:flex;align-items:center;justify-content:space-between;gap:8px"><div>中心點<b id="s3">-</b></div><button class="s" id="ccp" title="複製中心點">📋</button></div>
+<div>無效筆數<b id="s7">-</b></div><div>重複筆數<b id="s6">-</b></div>
+<div style="grid-column:1/3">預估距離<b id="s2">-</b></div>
+<div style="grid-column:1/3">預估花費時間<div class="tm"><div>17 km/h<b id="t17">-</b></div><div>18 km/h<b id="t18">-</b></div><div>19 km/h<b id="t19">-</b></div></div></div>
+</div>
+<div class="r"><button id="dl1" disabled>⬇️ 收果版</button><button id="dl2" disabled>⬇️ 繞圈版</button></div></div>
+
+<div class="c" id="sec-read"><h2>📂 GPX 轉座標</h2>
+<input type="file" id="gf" accept=".gpx,.xml">
+<textarea id="gout" readonly placeholder="上傳任一種 GPX（航點、路線、軌跡）後，座標會顯示在這裡" style="margin-top:8px"></textarea>
+<div class="hint" id="gcnt">0 個座標</div>
+<div class="r"><button class="s" id="gcp">📋 複製座標</button></div></div>
 
 <div class="c"><h2>🗺 路徑預覽</h2>
 <div id="map"></div>
 <div class="r"><button class="s" id="ro">🔃 還原最初排序</button><button class="s" id="zr">⌖ 重置畫面</button></div>
 <div class="hint" id="sel">點位：點一個再點另一個即可對調，點空白處取消　虛線圈：40m 感應區</div></div>
+<div class="c" id="sec-multi"><h2>🗺️ 多路線比較區</h2>
+<div class="drop" id="drop">⬆️ 拖曳 GPX 檔案到這裡，或點擊選擇檔案<br><span class="hint">可一次選多個，也可以持續加入更多條路線，即時看出路線差異</span></div>
+<input type="file" id="mf" accept=".gpx,.xml" multiple hidden>
+<div class="hint" id="mmsg" style="margin-top:6px"></div>
+<div id="mmap"></div>
+<div id="mlist"></div>
+<div class="r"><button class="s" id="mfit">⌖ 重置畫面</button><button class="s" id="mclr">🗑 清除全部路線</button></div></div>
 </div>
+
+<nav id="fab">
+<button data-t="sec-gen" title="前往：生成路徑（座標輸入與 GPX 下載）">🧭</button>
+<button data-t="sec-read" title="前往：檔案讀取（GPX 轉座標）">📂</button>
+<button data-t="sec-multi" title="前往：多路徑比較（上傳多條 GPX 比較）">🗺️</button>
+<button data-t="top" title="回到頁面最上方">⬆️</button>
+</nav>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.js"></script>
 <script>
@@ -86,14 +126,21 @@ function sortP(p){if(p.length<3)return p.slice();const r=[p[0]],rest=p.slice(1);
  let imp=true,g=0;while(imp&&g++<40){imp=false;for(let i=1;i<r.length-1;i++)for(let j=i+1;j<r.length;j++){const a=r[i-1],b=r[i],c=r[j],d=r[j+1];const o=hav(a,b)+(d?hav(c,d):0),n=hav(a,c)+(d?hav(b,d):0);if(n<o-1e-6){r.splice(i,j-i+1,...r.slice(i,j+1).reverse());imp=true}}}return r}
 const clean=s=>s.trim().replace(/[\\/:*?"<>|]/g,"");
 function parts(){return[clean($("fld").value),clean($("plc").value)+cur.length+"朵"].filter(Boolean)}
-const title=()=>"收果版_"+parts().join(" ");
-const fname=()=>"_魅影_收果版_"+parts().join("_")+".gpx";
+const title=v=>v+"_"+parts().join(" ");
+const fname=v=>[v,clean($("fld").value),clean($("plc").value)+cur.length].filter(Boolean).join("_")+".gpx";
+const fnText=()=>"檔名預覽：\n"+fname("收果版")+"\n"+fname("繞圈版");
 const esc=s=>s.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
-function gpx(){return'<?xml version="1.0" encoding="UTF-8"?>\n<gpx version="1.1" creator="mumugpx">\n  <metadata><name>'+esc(title())+'</name></metadata>\n'+cur.map((p,i)=>'  <wpt lat="'+p[0]+'" lon="'+p[1]+'"><name>P'+(i+1)+'</name></wpt>').join("\n")+"\n</gpx>"}
+for(let i=1;i<=10;i++){const o=document.createElement("option");o.value=i/10;o.textContent=i/10+" 圈（"+i*36+"°）";if(i==6)o.selected=true;$("f2").appendChild(o)}
+function bloom(){const P=cur,r=+$("rad").value||30,lp=Math.max(1,+$("loops").value||1),buf=Math.min(90,Math.max(0,+$("buf").value||0)),two=$("lap").value==="2",f=+$("f2").value,o=[];
+ const pass=fr=>P.forEach(c=>{const pv=o.length?o[o.length-1]:c;const a0=(pv[0]===c[0]&&pv[1]===c[1])?0:Math.atan2((pv[1]-c[1])*Math.cos(rd(c[0])),pv[0]-c[0]);
+  if(buf>0)o.push(mv(c,r+buf,a0));const tot=fr*lp,n=Math.max(2,Math.round(tot*12));for(let i=0;i<=n;i++)o.push(mv(c,r,a0+2*Math.PI*tot*i/n))});
+ pass(1);if(two)pass(f);return o}
+function gpx(path,v){return'<?xml version="1.0" encoding="UTF-8"?>\n<gpx version="1.1" creator="mumugpx">\n  <metadata><name>'+esc(title(v))+'</name></metadata>\n'+path.map((p,i)=>'  <wpt lat="'+p[0]+'" lon="'+p[1]+'"><name>P'+(i+1)+'</name></wpt>').join("\n")+"\n</gpx>"}
 function dl(name,data,type){const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([data],{type}));a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000)}
 const msg=t=>$("msg").textContent=t;
 function setText(){last=cur.map(fmt).join("\n");$("in").value=last;$("cnt").textContent=cur.length+" 個座標"}
-function refresh(){const d=len(cur);$("s1").textContent=cur.length;$("s2").textContent=(d/1000).toFixed(2)+" km";$("s3").textContent=cen(cur).map(x=>x.toFixed(6)).join(",");$("s4").textContent=fmt(cur[0]);$("dl").disabled=false;$("fn").textContent="檔名預覽："+fname();draw()}
+const hm=m=>{m=Math.round(m);return m>=60?Math.floor(m/60)+" 時 "+m%60+" 分":m+" 分"};
+function refresh(){const d=len(cur);[17,18,19].forEach(v=>$("t"+v).textContent=hm(d/1000/v*60));$("s2").textContent=(d/1000).toFixed(2)+" km";$("s3").textContent=cen(cur).map(x=>x.toFixed(6)).join(",");$("dl1").disabled=$("dl2").disabled=false;$("fn").textContent=fnText();draw()}
 function initMap(){map=L.map("map").setView([22.62,120.3],13);
  const t=L.tileLayer("https://api.maptiler.com/maps/streets-v4/{z}/{x}/{y}.png?key="+KEY,{maxZoom:20,attribution:"© MapTiler © OpenStreetMap contributors"}).addTo(map);
  t.once("tileerror",()=>msg("⚠️ 底圖載入失敗，請確認金鑰與允許網域設定"));
@@ -108,9 +155,10 @@ function draw(){layer.clearLayers();L.polyline(cur,{color:"#3f9b5a",weight:3}).a
   L.marker(q,{icon:L.divIcon({className:"",html:'<div class="pt" style="background:'+c+'">'+(i+1)+'</div>',iconSize:[22,22],iconAnchor:[11,11]})}).on("click",()=>pickPt(i)).addTo(layer)});
  if(needFit){fit();needFit=false}}
 $("zr").onclick=()=>{if(cur.length)fit()};
-function showCounts(r){$("s5").textContent=(r.pts.length+r.dup)+" 個";$("s6").textContent=r.dup+" 個";$("s7").textContent=r.bad+" 行"}
+function showCounts(r){$("s1").textContent=(r.pts.length+r.dup+r.bad)+" 個";$("s1b").textContent="實際使用 "+r.pts.length+" 個";
+ [["s7",r.bad],["s6",r.dup]].forEach(([i,n])=>{$(i).textContent=n?"-"+n:"0";$(i).className=n?"neg":""})}
 $("in").oninput=()=>{const r=parse($("in").value);showCounts(r);$("cnt").textContent=r.pts.length+" 個座標"+(r.dup?"（重複 "+r.dup+" 個，生成時移除）":"")};
-$("fld").oninput=$("plc").oninput=()=>{if(cur.length)$("fn").textContent="檔名預覽："+fname()};
+$("fld").oninput=$("plc").oninput=()=>{if(cur.length)$("fn").textContent=fnText()};
 $("go").onclick=()=>{const t=$("in").value,r=parse(t);let p=r.pts;if(!p.length){msg("⚠️ 找不到可用座標");return}
  const same=t.trim()===last.trim()&&last;orig=p.slice();
  if($("sort").value==="auto")p=sortP(p);
@@ -120,9 +168,54 @@ $("go").onclick=()=>{const t=$("in").value,r=parse(t);let p=r.pts;if(!p.length){
 $("rev").onclick=()=>{if(!cur.length)return;cur.reverse();setText();refresh();msg("↕️ 順序已反轉")};
 $("ro").onclick=()=>{if(!orig.length)return;cur=orig.slice();if($("sort").value==="auto")cur=sortP(cur);setText();refresh();msg("🔃 已還原最初排序")};
 $("cp").onclick=()=>{const v=$("in").value;(navigator.clipboard?navigator.clipboard.writeText(v):Promise.reject()).then(()=>msg("📋 已複製"),()=>{$("in").select();document.execCommand("copy");msg("📋 已複製")})};
-$("clr").onclick=()=>{$("in").value="";last="";cur=[];orig=[];$("cnt").textContent="0 個座標";layer.clearLayers();["s1","s2","s3","s4","s5","s6","s7"].forEach(i=>$(i).textContent="-");$("dl").disabled=true;$("fn").textContent="檔名預覽：生成後顯示";msg("")};
-$("txt").onclick=()=>{if(cur.length)dl(fname().replace(".gpx",".txt"),cur.map(fmt).join("\n"),"text/plain")};
-$("dl").onclick=()=>{if(cur.length)dl(fname(),gpx(),"application/gpx+xml")};
+$("clr").onclick=()=>{$("in").value="";last="";cur=[];orig=[];$("cnt").textContent="0 個座標";layer.clearLayers();["s1","s2","s3","s6","s7","t17","t18","t19"].forEach(i=>{$(i).textContent="-";$(i).className=""});$("s1b").textContent="";$("dl1").disabled=$("dl2").disabled=true;$("fn").textContent="檔名預覽：生成後顯示";msg("")};
+$("txt").onclick=()=>{if(cur.length)dl(fname("收果版").replace(".gpx",".txt").replace("收果版_",""),cur.map(fmt).join("\n"),"text/plain")};
+$("dl1").onclick=()=>{if(cur.length)dl(fname("收果版"),gpx(cur,"收果版"),"application/gpx+xml")};
+$("dl2").onclick=()=>{if(cur.length)dl(fname("繞圈版"),gpx(bloom(),"繞圈版"),"application/gpx+xml")};
+$("gf").onchange=async e=>{const fl=e.target.files[0];if(!fl)return;
+ const d=new DOMParser().parseFromString(await fl.text(),"application/xml");e.target.value="";
+ if(d.querySelector("parsererror")){$("gout").value="";$("gcnt").textContent="⚠️ 不是有效的 GPX 檔案";return}
+ const c=[...d.querySelectorAll("wpt,rtept,trkpt")].filter(x=>x.getAttribute("lat")&&x.getAttribute("lon")).map(x=>x.getAttribute("lat")+","+x.getAttribute("lon"));
+ $("gout").value=c.join("\n");$("gcnt").textContent=c.length?c.length+" 個座標（來自 "+fl.name+"）":"⚠️ 檔案中找不到座標點"};
+$("ccp").onclick=()=>{const v=$("s3").textContent;if(!cur.length||v==="-")return;(navigator.clipboard?navigator.clipboard.writeText(v):Promise.reject()).then(()=>msg("📋 已複製中心點"),()=>{const t=document.createElement("textarea");t.value=v;document.body.appendChild(t);t.select();document.execCommand("copy");t.remove();msg("📋 已複製中心點")})};
+$("gcp").onclick=()=>{const v=$("gout").value;if(!v)return;(navigator.clipboard?navigator.clipboard.writeText(v):Promise.reject()).then(()=>{$("gcnt").textContent="📋 已複製"},()=>{$("gout").select();document.execCommand("copy");$("gcnt").textContent="📋 已複製"})};
+const COL=["#e6194b","#3f7fe0","#2aa84a","#f58231","#9b59b6","#00a8a8","#d4a017","#e84393","#6d4c41","#607d8b"];
+let routes=[],cn=0,mmap,mlayer,mfit=false;
+function readGpx(t){const d=new DOMParser().parseFromString(t,"application/xml");if(d.querySelector("parsererror"))return null;
+ return[...d.querySelectorAll("wpt,rtept,trkpt")].filter(x=>x.getAttribute("lat")!==null&&x.getAttribute("lon")!==null).map(x=>[+x.getAttribute("lat"),+x.getAttribute("lon")]).filter(p=>isFinite(p[0])&&isFinite(p[1]))}
+function initM(){mmap=L.map("mmap").setView([22.62,120.3],13);
+ L.tileLayer("https://api.maptiler.com/maps/streets-v4/{z}/{x}/{y}.png?key="+KEY,{maxZoom:20,attribution:"© MapTiler © OpenStreetMap contributors"}).addTo(mmap);mlayer=L.layerGroup().addTo(mmap)}
+const sg=n=>(n>0?"+":"")+n;
+function mRender(){mlayer.clearLayers();const all=[],box=$("mlist");box.innerHTML="";
+ routes.forEach((r,i)=>{
+  if(r.show){L.polyline(r.pts,{color:r.color,weight:3,opacity:.85}).addTo(mlayer);
+   if(r.pts.length<=300)r.pts.forEach(q=>L.circleMarker(q,{radius:3,color:r.color,weight:1,fillOpacity:.9}).addTo(mlayer));
+   L.circleMarker(r.pts[0],{radius:7,color:r.color,weight:3,fillColor:"#fff",fillOpacity:1}).bindTooltip(r.name+" 起點").addTo(mlayer);all.push(...r.pts)}
+  const row=document.createElement("div");row.className="mr";
+  const cb=document.createElement("input");cb.type="checkbox";cb.checked=r.show;cb.onchange=()=>{r.show=cb.checked;mRender()};
+  const sw=document.createElement("span");sw.className="sw";sw.style.background=r.color;
+  const bx=document.createElement("div");bx.style.cssText="flex:1;min-width:0;word-break:break-all";
+  const nm=document.createElement("div");nm.textContent=(i+1)+". "+r.name;
+  const d=len(r.pts),b=routes[0];let info=r.pts.length+" 點 · "+(d/1000).toFixed(2)+" km · 起點 "+r.pts[0][0]+","+r.pts[0][1];
+  if(i>0)info+="\n與第 1 條相比：點數 "+sg(r.pts.length-b.pts.length)+"、距離 "+sg(+((d-len(b.pts))/1000).toFixed(2))+" km、起點相距 "+Math.round(hav(r.pts[0],b.pts[0]))+" m";
+  const inf=document.createElement("div");inf.className="hint";inf.style.whiteSpace="pre-line";inf.textContent=info;
+  bx.append(nm,inf);
+  const x=document.createElement("button");x.className="s";x.textContent="✕";x.onclick=()=>{routes.splice(i,1);mRender()};
+  row.append(cb,sw,bx,x);box.appendChild(row)});
+ if(mfit&&all.length){mmap.fitBounds(L.latLngBounds(all),{padding:[30,30]});mfit=false}}
+async function addFiles(fl){const bad=[];let n=0;
+ for(const f of fl){const pts=readGpx(await f.text());if(!pts||!pts.length){bad.push(f.name);continue}routes.push({name:f.name,pts,color:COL[cn++%COL.length],show:true});n++}
+ $("mmsg").textContent=(n?"✅ 已加入 "+n+" 條路線　":"")+(bad.length?"⚠️ 無法讀取："+bad.join("、"):"");
+ mfit=true;mRender()}
+$("drop").onclick=()=>$("mf").click();
+$("mf").onchange=e=>{addFiles([...e.target.files]);e.target.value=""};
+["dragenter","dragover"].forEach(t=>$("drop").addEventListener(t,e=>{e.preventDefault();$("drop").classList.add("on")}));
+["dragleave","drop"].forEach(t=>$("drop").addEventListener(t,e=>{e.preventDefault();$("drop").classList.remove("on")}));
+$("drop").addEventListener("drop",e=>addFiles([...e.dataTransfer.files]));
+$("mclr").onclick=()=>{routes=[];cn=0;$("mmsg").textContent="";mRender()};
+$("mfit").onclick=()=>{mfit=true;mRender()};
+document.querySelectorAll("#fab [data-t]").forEach(b=>b.onclick=()=>{const t=b.dataset.t;if(t==="top")scrollTo({top:0,behavior:"smooth"});else $(t).scrollIntoView({behavior:"smooth",block:"start"})});
+initM();
 initMap();
 </script>
 </body>
