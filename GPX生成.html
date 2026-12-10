@@ -293,8 +293,10 @@ function splitRender(){slayer.clearLayers();const out=$("sout"),m=$("smsg"),t=cu
   const bx=document.createElement("div");bx.style.cssText="flex:1;min-width:0";
   const nm=document.createElement("div");nm.textContent=lb+"：P"+(b[k]+1)+"–P"+b[k+1]+"（"+pts.length+" 點，"+(len(pts)/1000).toFixed(2)+" km）";
   const bt=document.createElement("div");bt.className="bt";
-  const mk=(txt,fn)=>{const x=document.createElement("button");x.className="s";x.textContent=txt;x.onclick=fn;bt.appendChild(x)};
+  const mk=(txt,fn,tt)=>{const x=document.createElement("button");x.className="s";x.textContent=txt;x.onclick=fn;if(tt)x.title=tt;bt.appendChild(x)};
+  const cc=cen(pts).map(x=>x.toFixed(6)).join(",");
   mk("📋 座標",()=>copyText(pickPath(pts).map(fmt).join("\n"),()=>{m.textContent="📋 已複製"+lb+"座標"}));
+  mk("📋 中心點",()=>copyText(cc,()=>{m.textContent="📋 已複製"+lb+"中心點 "+cc}),"複製"+lb+"中心點："+cc);
   mk("⬇️ 收果版",()=>dl(fname("收果版",pts.length,lb),gpx(pickPath(pts),"收果版",pts.length,lb),"application/gpx+xml"));
   mk("⬇️ 繞圈版",()=>dl(fname("繞圈版",pts.length,lb),gpx(bloom(pts),"繞圈版",pts.length,lb),"application/gpx+xml"));
   bx.append(nm,bt);row.append(sw,bx);out.appendChild(row)}
