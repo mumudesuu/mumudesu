@@ -6,6 +6,7 @@
 <title>沐的GPX路徑資料庫</title>
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
 <script src="https://accounts.google.com/gsi/client" async defer></script>
 <style>
 :root{--bg:#10201a;--card:#183029;--line:#2a4a3f;--txt:#e8f5ee;--sub:#8fb3a2;--ac:#5ad17a;--ac2:#2f8f52;--red:#e5604f}
@@ -28,10 +29,12 @@ header small{color:var(--sub)}
 main{flex:1;display:flex;min-height:0}
 aside{width:300px;border-right:1px solid var(--line);display:flex;flex-direction:column;min-height:0}
 #list{flex:1;overflow:auto;padding:8px}
-.item{padding:10px;border-radius:8px;cursor:pointer;border:1px solid transparent}
+.item{display:flex;gap:8px;align-items:flex-start;padding:10px;border-radius:8px;cursor:pointer;border:1px solid transparent}
 .item:hover{background:var(--card)}
 .item.on{background:var(--card);border-color:var(--ac2)}
 .item b{display:block}
+.item input{width:auto;margin-top:3px;flex-shrink:0}
+.item .tx{flex:1;min-width:0}
 .item small{color:var(--sub)}
 section{flex:1;display:flex;flex-direction:column;min-width:0}
 #map{flex:1;min-height:200px}
@@ -72,6 +75,11 @@ section{flex:1;display:flex;flex-direction:column;min-width:0}
       <div class="pad"><input id="q" placeholder="搜尋路徑名稱…" oninput="renderList()"></div>
       <div class="pad admin hide"><button style="width:100%" onclick="document.getElementById('file').click()">＋ 上傳 GPX（可多選）</button>
         <input type="file" id="file" accept=".gpx,application/gpx+xml,text/xml" multiple class="hide" onchange="upload(this.files)"></div>
+      <div class="pad row" style="padding-top:0">
+        <button class="ghost" onclick="selAll()">全選</button>
+        <button class="ghost" onclick="selNone()">清除</button>
+        <button id="bdl" onclick="batchDl()" disabled>批次下載 (0)</button>
+      </div>
       <div id="list"></div>
     </aside>
     <section>
@@ -111,6 +119,7 @@ const SESSION_DAYS = 10;
 
 /* ====== 狀態 ====== */
 let S = JSON.parse(localStorage.getItem('gpxSess') || 'null'); // {token, exp, email, role}
+const sel = new Set();
 let routes = [], cur = null, pts = [], map, layer, offLayer;
 
 const $ = id => document.getElementById(id);
@@ -171,13 +180,51 @@ function initMap(){
 async function loadList(){
   const r=await call('list');
   if(!r.ok){if(r.error==='auth')return logout();toast(r.error);return}
-  routes=r.routes; renderList();
+  routes=r.routes; [...sel].forEach(i=>{if(!routes.some(x=>x.id===i))sel.delete(i)}); renderList();
+}
+function visible(){
+  const k=$('q').value.trim().toLowerCase();
+  return routes.filter(x=>!k||String(x.name).toLowerCase().includes(k));
 }
 function renderList(){
-  const k=$('q').value.trim().toLowerCase();
-  $('list').innerHTML=routes.filter(x=>!k||String(x.name).toLowerCase().includes(k)).map(x=>
-    `<div class="item ${cur&&cur.id===x.id?'on':''}" onclick="pick('${x.id}')"><b>${esc(x.name)}</b><small>${x.n} 點</small></div>`).join('')
+  $('list').innerHTML=visible().map(x=>
+    `<div class="item ${cur&&cur.id===x.id?'on':''}" onclick="pick('${x.id}')"><input type="checkbox" ${sel.has(x.id)?'checked':''} onclick="tog('${x.id}',event)"><div class="tx"><b>${esc(x.name)}</b><small>${x.n} 點</small></div></div>`).join('')
     || '<div class="pad" style="color:var(--sub)">沒有路徑</div>';
+  updSel();
+}
+function tog(id,ev){ev.stopPropagation();sel.has(id)?sel.delete(id):sel.add(id);updSel()}
+function selAll(){visible().forEach(x=>sel.add(x.id));renderList()}
+function selNone(){sel.clear();renderList()}
+function updSel(){const b=$('bdl');if(b.dataset.busy)return;b.textContent='批次下載 ('+sel.size+')';b.disabled=!sel.size}
+async function batchDl(){
+  if(!sel.size||typeof JSZip==='undefined')return toast('無法批次下載');
+  const b=$('bdl'),ids=[...sel],total=ids.length,zip=new JSZip(),used={};
+  let done=0,fail=0,i=0;
+  b.dataset.busy=1;b.disabled=true;b.textContent='下載中 0/'+total;
+  async function worker(){
+    while(i<total){
+      const id=ids[i++],m=routes.find(x=>x.id===id);
+      try{
+        const r=await call('get',{id});
+        if(r.ok){
+          let n=String(m.name).replace(/[\\/:*?"<>|]/g,'_'),k=n,c=1;
+          while(used[k])k=n+'_'+(++c);
+          used[k]=1;zip.file(k+'.gpx',r.gpx);
+        }else fail++;
+      }catch(e){fail++}
+      done++;b.textContent='下載中 '+done+'/'+total;
+    }
+  }
+  await Promise.all([worker(),worker(),worker()]);
+  if(done>fail){
+    const blob=await zip.generateAsync({type:'blob'});
+    const d=new Date(),a=document.createElement('a');
+    a.href=URL.createObjectURL(blob);
+    a.download='沐的GPX路徑_'+d.getFullYear()+String(d.getMonth()+1).padStart(2,'0')+String(d.getDate()).padStart(2,'0')+'.zip';
+    a.click();URL.revokeObjectURL(a.href);
+  }
+  delete b.dataset.busy;updSel();
+  toast(fail?('完成，'+fail+' 個失敗'):'已下載 '+(total)+' 個路徑');
 }
 async function pick(id){
   cur=routes.find(x=>x.id===id); renderList(); $('title').textContent='載入中…';
@@ -256,7 +303,7 @@ async function upload(files){
 async function delRoute(){
   if(!cur||!confirm('確定刪除「'+cur.name+'」？'))return;
   const r=await call('delete',{id:cur.id}); if(!r.ok)return toast(r.error);
-  cur=null;pts=[];if(layer)map.removeLayer(layer);if(offLayer)map.removeLayer(offLayer);
+  sel.delete(cur.id);cur=null;pts=[];if(layer)map.removeLayer(layer);if(offLayer)map.removeLayer(offLayer);
   $('title').textContent='請從左側選擇路徑'; loadList();
 }
 async function renameRoute(){
