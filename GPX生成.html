@@ -81,7 +81,7 @@ button:disabled{opacity:.45;cursor:default}
 <div style="grid-column:1/3">預估距離<b id="s2">-</b></div>
 <div style="grid-column:1/3">預估花費時間<div class="tm"><div>17 km/h<b id="t17">-</b></div><div>18 km/h<b id="t18">-</b></div><div>19 km/h<b id="t19">-</b></div></div></div>
 </div>
-<div class="r"><button id="dl1" disabled>⬇️ 收果版</button><button id="dl2" disabled>⬇️ 繞圈版</button></div></div>
+<div class="r"><button id="dl1" disabled>⬇️ 收果版</button><button id="dl2" disabled>⬇️ 繞圈版</button><button id="dl3" disabled title="複製整理後所有座標（含前後緩衝點）">📋 複製座標</button></div></div>
 
 <div class="c" id="sec-read"><h2>📂 GPX 轉座標</h2>
 <input type="file" id="gf" accept=".gpx,.xml">
@@ -178,7 +178,7 @@ function dl(name,data,type){const a=document.createElement("a");a.href=URL.creat
 const msg=t=>$("msg").textContent=t;
 function setText(){last=cur.map(fmt).join("\n");$("in").value=last;$("cnt").textContent=cur.length+" 個座標"}
 const hm=m=>{m=Math.round(m);return m>=60?Math.floor(m/60)+" 時 "+m%60+" 分":m+" 分"};
-function refresh(){const d=len(cur);[17,18,19].forEach(v=>$("t"+v).textContent=hm(d/1000/v*60));$("s2").textContent=(d/1000).toFixed(2)+" km";$("s3").textContent=cen(cur).map(x=>x.toFixed(6)).join(",");$("dl1").disabled=$("dl2").disabled=false;$("fn").textContent=fnText();draw();splitSync()}
+function refresh(){const d=len(cur);[17,18,19].forEach(v=>$("t"+v).textContent=hm(d/1000/v*60));$("s2").textContent=(d/1000).toFixed(2)+" km";$("s3").textContent=cen(cur).map(x=>x.toFixed(6)).join(",");$("dl1").disabled=$("dl2").disabled=$("dl3").disabled=false;$("fn").textContent=fnText();draw();splitSync()}
 function initMap(){map=L.map("map").setView([22.62,120.3],13);
  const t=L.tileLayer("https://api.maptiler.com/maps/streets-v4/{z}/{x}/{y}.png?key="+KEY,{maxZoom:20,attribution:"© MapTiler © OpenStreetMap contributors"}).addTo(map);
  t.once("tileerror",()=>msg("⚠️ 底圖載入失敗，請確認金鑰與允許網域設定"));
@@ -221,9 +221,10 @@ $("go").onclick=()=>{const t=$("in").value,r=parse(t);let p=r.pts;if(!p.length){
 $("rev").onclick=()=>{if(!cur.length)return;cur.reverse();setText();refresh();msg("↕️ 順序已反轉")};
 $("ro").onclick=()=>{if(!orig.length)return;cur=orig.slice();if($("sort").value==="auto")cur=sortP(cur);setText();refresh();msg("🔃 已還原最初排序")};
 $("cp").onclick=()=>{const v=$("in").value;(navigator.clipboard?navigator.clipboard.writeText(v):Promise.reject()).then(()=>msg("📋 已複製"),()=>{$("in").select();document.execCommand("copy");msg("📋 已複製")})};
-$("clr").onclick=()=>{$("in").value="";last="";cur=[];orig=[];$("cnt").textContent="0 個座標";layer.clearLayers();["s1","s2","s3","s6","s7","t17","t18","t19"].forEach(i=>{$(i).textContent="-";$(i).className=""});sK=0;$("s1b").textContent="";splitSync();$("dl1").disabled=$("dl2").disabled=true;$("fn").textContent="檔名預覽：生成後顯示";msg("")};
+$("clr").onclick=()=>{$("in").value="";last="";cur=[];orig=[];$("cnt").textContent="0 個座標";layer.clearLayers();["s1","s2","s3","s6","s7","t17","t18","t19"].forEach(i=>{$(i).textContent="-";$(i).className=""});sK=0;$("s1b").textContent="";splitSync();$("dl1").disabled=$("dl2").disabled=$("dl3").disabled=true;$("fn").textContent="檔名預覽：生成後顯示";msg("")};
 $("txt").onclick=()=>{if(cur.length)dl(fname("收果版").replace(".gpx",".txt").replace("收果版_",""),pickPath(cur).map(fmt).join("\n"),"text/plain")};
 $("dl1").onclick=()=>{if(cur.length)dl(fname("收果版"),gpx(pickPath(cur),"收果版"),"application/gpx+xml")};
+$("dl3").onclick=()=>{if(!cur.length)return;const P=pickPath(cur);copyText(P.map(fmt).join("\n"),()=>msg("📋 已複製 "+P.length+" 個座標"+(P.length>cur.length?"（含前後緩衝點）":"")))};
 $("dl2").onclick=()=>{if(cur.length)dl(fname("繞圈版"),gpx(bloom(),"繞圈版"),"application/gpx+xml")};
 $("gf").onchange=async e=>{const fl=e.target.files[0];if(!fl)return;
  const d=new DOMParser().parseFromString(await fl.text(),"application/xml");e.target.value="";
