@@ -143,8 +143,10 @@ function saveSess(o){S=o;localStorage.setItem('gpxSess',JSON.stringify(o))}
 window.onload = async () => {
   if (S && S.exp > Date.now()) {
     const r = await call('me').catch(()=>null);
-    if (r && r.ok) return enter(r);
-    if (r && r.error==='auth') { S=null; localStorage.removeItem('gpxSess'); }
+    if (r && r.ok && r.status!=='none') return enter(r);
+    if (r && r.ok) { S=null; localStorage.removeItem('gpxSess'); }
+    else if (r && r.error==='blocked') { S=null; localStorage.removeItem('gpxSess'); $('loginMsg').textContent='申請錯誤，請聯絡站長沐沐'; }
+    else if (r && r.error==='auth') { S=null; localStorage.removeItem('gpxSess'); }
   }
   initGoogle();
 };
@@ -156,7 +158,7 @@ function initGoogle(){
 async function onCred(res){
   $('loginMsg').textContent='驗證中…';
   const r = await call('login',{idToken:res.credential}).catch(e=>({ok:false,error:String(e)}));
-  if(!r.ok){$('loginMsg').textContent='登入失敗：'+r.error;return}
+  if(!r.ok){$('loginMsg').textContent=r.error==='blocked'?'申請錯誤，請聯絡站長沐沐':'登入失敗：'+r.error;return}
   saveSess({token:r.token,exp:Date.now()+SESSION_DAYS*864e5,email:r.email,role:r.role,nick:r.nick||''});
   enter(r);
 }
@@ -183,7 +185,7 @@ function enter(r){
   if(r.status!=='approved'){
     $('app').classList.add('hide'); $('login').classList.remove('hide'); $('gbtn').classList.add('hide');
     $('relogin').classList.remove('hide');
-    $('loginMsg').textContent = r.status==='rejected' ? '您的申請未通過。' : '已送出註冊申請（暱稱：'+S.nick+'），請等待站長核准後重新整理頁面。';
+    $('loginMsg').textContent = '已送出註冊申請（暱稱：'+S.nick+'），請等待站長核准後重新整理頁面。';
     return;
   }
   $('login').classList.add('hide'); $('app').classList.remove('hide');
@@ -206,7 +208,7 @@ function initMap(){
 /* ====== 列表 ====== */
 async function loadList(){
   const r=await call('list');
-  if(!r.ok){if(r.error==='auth')return logout();toast(r.error);return}
+  if(!r.ok){if(r.error==='auth'||r.error==='not_approved'||r.error==='blocked')return logout();toast(r.error);return}
   routes=r.routes; [...sel].forEach(i=>{if(!routes.some(x=>x.id===i))sel.delete(i)}); renderList();
 }
 function visible(){
@@ -340,30 +342,40 @@ async function renameRoute(){
 }
 async function refreshBadge(){
   const r=await call('users').catch(()=>null); if(!r||!r.ok)return null;
-  const n=r.users.filter(u=>u.status!=='approved'&&u.status!=='rejected').length;
+  const n=r.users.filter(u=>u.status!=='approved'&&u.status!=='blocked').length;
   $('ubadge').textContent=n; $('ubadge').classList.toggle('hide',!n);
   return r.users;
 }
 async function openUsers(){
   const us=await refreshBadge(); if(!us)return toast('讀取失敗');
-  const row=(u,btns)=>`<div class="urow"><span>${esc(u.nick||'（尚未設定暱稱）')}<br><small style="color:var(--sub)">${esc(u.email)}</small></span>${btns}</div>`;
-  const ok=b=>`<button onclick="setUser('${b}','approved')">核准</button>`;
-  const no=b=>`<button class="red" onclick="setUser('${b}','rejected')">${'取消'}</button>`;
-  const pend=us.filter(u=>u.status!=='approved'&&u.status!=='rejected');
-  const rej=us.filter(u=>u.status==='rejected');
+  const E=u=>esc(u.email);
+  const row=(u,btns)=>`<div class="urow"><span>${esc(u.nick||'（尚未設定暱稱）')}<br><small style="color:var(--sub)">${E(u)}</small></span>${btns}</div>`;
+  const skull=u=>`<button class="ghost" title="加入黑名單" onclick="blockUser('${E(u)}')">💀</button>`;
+  const pend=us.filter(u=>u.status!=='approved'&&u.status!=='blocked');
   const appr=us.filter(u=>u.status==='approved');
+  const blk=us.filter(u=>u.status==='blocked');
   const list=(a,f)=>a.map(f).join('')||'<div style="color:var(--sub);padding:6px 0">無</div>';
   $('mbody').innerHTML='<h3 style="margin:0">使用者審核</h3>'+
-    `<h4 class="sec">未核准（${pend.length+rej.length}）</h4>`+
-    list(pend,u=>row(u,ok(esc(u.email))+`<button class="red" onclick="setUser('${esc(u.email)}','rejected')">拒絕</button>`))+
-    list(rej,u=>row(u,'<small style="color:var(--sub)">已拒絕</small>'+ok(esc(u.email)))).replace('<div style="color:var(--sub);padding:6px 0">無</div>','')+
+    `<h4 class="sec">未核准（${pend.length}）</h4>`+
+    list(pend,u=>row(u,`<button onclick="setUser('${E(u)}','approved')">核准</button><button class="red" onclick="delUser('${E(u)}','拒絕')">拒絕</button>${skull(u)}`))+
     `<h4 class="sec">已核准（${appr.length}）</h4>`+
-    list(appr,u=>row(u,`<button class="red" onclick="setUser('${esc(u.email)}','rejected')">取消核准</button>`));
+    list(appr,u=>row(u,`<button class="red" onclick="delUser('${E(u)}','移除')">移除</button>${skull(u)}`))+
+    `<h4 class="sec">💀 黑名單（${blk.length}）</h4>`+
+    list(blk,u=>row(u,`<button class="ghost" onclick="delUser('${E(u)}','解除黑名單')">解除</button>`));
   $('modal').classList.remove('hide');
 }
 async function setUser(email,status){
   const r=await call('setUser',{email,status}); if(!r.ok)return toast(r.error);
   openUsers();
+}
+async function delUser(email,what){
+  if(!confirm(what+'「'+email+'」？對方之後可以重新申請。'))return;
+  const r=await call('deleteUser',{email}); if(!r.ok)return toast(r.error);
+  openUsers();
+}
+async function blockUser(email){
+  if(!confirm('將「'+email+'」加入黑名單？對方重新申請時會看到「申請錯誤」。'))return;
+  setUser(email,'blocked');
 }
 </script>
 </body>
