@@ -985,6 +985,20 @@
   .hidden-section details:not([open]) .hidden-section-title::after{ transform:rotate(-90deg); }
   .hidden-section details[open] .hidden-section-title{ margin-bottom:16px; }
   .hidden-count{ margin-left:6px; font-size:13px; background:#B7A6C2; color:#fff; border-radius:999px; padding:1px 9px; font-weight:700; }
+  .watch-row{ align-items:center; background:#FFF4E5; }
+  .watch-btn{
+    border:none; cursor:pointer; border-radius:999px; padding:6px 14px;
+    font-family:"Zen Maru Gothic",sans-serif; font-weight:800; font-size:13px;
+    background:#fff; color:#B36A00; box-shadow:0 2px 0 rgba(179,106,0,0.25);
+  }
+  .watch-btn.on{ background:#F2994A; color:#fff; box-shadow:0 2px 0 #C97424; }
+  .watch-tip{ font-size:11.5px; font-weight:500; color:#9A6B2F; line-height:1.4; flex:1 1 120px; }
+  .watch-banner{
+    background:#FFE8CC; color:#9A4F00; font-size:12.5px; font-weight:800;
+    border-radius:10px; padding:6px 10px; margin-bottom:8px;
+  }
+  .watch-banner:not(.show){ display:none; }
+  .sg-tag{ display:inline-block; margin-left:6px; font-size:11px; font-weight:800; color:#9A4F00; background:#FFE8CC; border-radius:999px; padding:0 7px; }
   .helper-label{ flex:0 0 100%; font-size:12.5px; font-weight:800; color:#6B4A9A; }  /* 標題獨占一行，勾選框在下一行 */
   .hidden-section .grid{
     margin: 0;
@@ -1415,6 +1429,7 @@
       seedlingCheckedAt: raw.seedlingCheckedAt ? Number(raw.seedlingCheckedAt) : null,
       budCheckedAt: raw.budCheckedAt ? Number(raw.budCheckedAt) : null,
       hidden: String(raw.hidden).toUpperCase() === 'TRUE',
+      watch: String(raw.watch).toUpperCase() === 'TRUE', // 重點註記（容易被偷田）；後端只回傳給管理員
       pathUrl: raw.pathUrl || '', // 只有管理員登入時，後端才會回傳這個欄位；訪客拿到的資料裡本來就沒有它
     };
   }
@@ -1712,6 +1727,38 @@
     queueOp(async () => {
       try{
         const url = `${API_URL}?action=updateHelpers&id=${encodeURIComponent(id)}&helpers=${encodeURIComponent(helpersParam)}&idToken=${encodeURIComponent(idToken)}`;
+        const res = await fetch(url);
+        const data = await res.json();
+        if(!data.ok){
+          needSyncAfterOps = true;
+          alert('操作失敗：' + (data.error || '未知錯誤，請重新登入管理員') + '\n畫面會還原成雲端上的最新狀態');
+        }
+      } catch(err){
+        needSyncAfterOps = true;
+        alert('連線失敗，請檢查網路連線\n畫面會還原成雲端上的最新狀態');
+      }
+    }, { sync: false });
+  }
+
+  // 重點註記（容易被偷田）：直接更新這張卡片，不重畫整個畫面，並在背景送出
+  function toggleWatch(id, on){
+    if(!isAdmin) return;
+    const f = flowers.find(x => x.id === id);
+    if(!f) return;
+    f.watch = on;
+    dataVersion++;
+    lastHelperEditAt = Date.now(); // 剛操作完，短時間內不自動重繪
+    document.querySelectorAll(`.watch-btn[data-id="${id}"]`).forEach(btn => {
+      btn.classList.toggle('on', on);
+      btn.textContent = on ? '📌 已重點註記' : '📌 重點註記';
+    });
+    document.querySelectorAll(`[data-watch-banner="${id}"]`).forEach(b => b.classList.toggle('show', on));
+    renderSuggest();
+    if(!API_URL) return;
+
+    queueOp(async () => {
+      try{
+        const url = `${API_URL}?action=updateWatch&id=${encodeURIComponent(id)}&watch=${on ? 'true' : 'false'}&idToken=${encodeURIComponent(idToken)}`;
         const res = await fetch(url);
         const data = await res.json();
         if(!data.ok){
@@ -2085,7 +2132,7 @@
         : `<span class="rec-copy-ph"></span>`;
       return `<div class="sg-row ${tier}">
         <span class="sg-rank">${i + 1}</span>
-        <div class="sg-name">${escapeHtml(f.name)}<small>${escapeHtml(f.region || '其他')}${f.flowerType ? ' · 🌼 ' + escapeHtml(f.flowerType) : ''}</small></div>
+        <div class="sg-name">${escapeHtml(f.name)}<small>${escapeHtml(f.region || '其他')}${f.flowerType ? ' · 🌼 ' + escapeHtml(f.flowerType) : ''}${f.watch ? '<span class="sg-tag">📌 易被偷田</span>' : ''}</small></div>
         <div class="sg-status">${main}<small>${sub}</small></div>
         ${copyBtn}
       </div>`;
@@ -2691,6 +2738,10 @@
             ${n}
           </label>`).join('')}
         </div>
+        <div class="flag-row watch-row">
+          <button type="button" class="watch-btn ${f.watch ? 'on' : ''}" data-id="${f.id}">${f.watch ? '📌 已重點註記' : '📌 重點註記'}</button>
+          <span class="watch-tip">標記容易被偷田的花田，記得多去種田</span>
+        </div>
       ` : '';
 
       const pathHtml = isOwner ? `
@@ -2705,8 +2756,13 @@
         ? `<span class="hidden-badge">🙈 已隱藏（訪客看不到）</span>`
         : '';
 
+      const watchBannerHtml = isAdmin
+        ? `<div class="watch-banner ${f.watch ? 'show' : ''}" data-watch-banner="${f.id}">📌 重點註記：這個田容易被偷田，記得多去種田！</div>`
+        : '';
+
       card.innerHTML = `
         ${hiddenBadge}
+        ${watchBannerHtml}
         <div class="card-top">
           <div class="card-loc">📍 ${escapeHtml(f.name)}</div>
           <span class="color-badge" style="background:${regionStyle(f.region).bg}">${escapeHtml(f.region || '其他')}</span>
@@ -2743,6 +2799,10 @@
       const shareBtn = card.querySelector('.share-btn');
       shareBtn.addEventListener('click', () => shareFieldInfo(f, shareBtn));
 
+      const watchBtnEl = card.querySelector('.watch-btn');
+      if(watchBtnEl){
+        watchBtnEl.addEventListener('click', () => toggleWatch(f.id, !f.watch));
+      }
       card.querySelectorAll('.helper-check').forEach(el => {
         el.addEventListener('change', (e) => toggleHelper(f.id, el.dataset.helper, e.target.checked));
       });
