@@ -1008,11 +1008,12 @@
   }
   .watch-btn.on{ background:#F2994A; color:#fff; box-shadow:0 2px 0 #C97424; }
   .watch-tip{ font-size:11.5px; font-weight:500; color:#9A6B2F; line-height:1.4; flex:1 1 120px; }
-  .watch-banner{
-    background:#FFE8CC; color:#9A4F00; font-size:12.5px; font-weight:800;
-    border-radius:10px; padding:6px 10px; margin-bottom:8px;
+  .watch-chip{
+    display:inline-block; margin-left:8px; vertical-align:middle; white-space:nowrap;
+    font-size:12px; font-weight:800; color:#9A4F00; background:#FFE8CC;
+    border-radius:999px; padding:2px 9px;
   }
-  .watch-banner:not(.show){ display:none; }
+  .watch-chip:not(.show){ display:none; }
   .sg-tag{ display:inline-block; margin-left:6px; font-size:11px; font-weight:800; color:#9A4F00; background:#FFE8CC; border-radius:999px; padding:0 7px; }
   .helper-label{ flex:0 0 100%; font-size:12.5px; font-weight:800; color:#6B4A9A; }  /* 標題獨占一行，勾選框在下一行 */
   .hidden-section .grid{
@@ -1192,7 +1193,7 @@
   </section>
 
   <div class="fab-group" aria-label="快速跳轉">
-    <button type="button" class="fab" id="fabWatch" title="重點註記的花田" aria-label="重點註記的花田" aria-expanded="false" style="display:none;">📌<span class="fab-badge" id="fabWatchBadge" style="display:none;"></span></button>
+    <button type="button" class="fab" id="fabWatch" title="重點註記的花田" aria-label="重點註記的花田" aria-expanded="false">📌<span class="fab-badge" id="fabWatchBadge" style="display:none;"></span></button>
     <button type="button" class="fab" id="fabSg" title="建議種植順序" aria-label="建議種植順序" aria-expanded="false">🧭<span class="fab-badge" id="fabSgBadge" style="display:none;"></span></button>
     <button type="button" class="fab" id="fabOdds" title="開花機率統計表" aria-label="開花機率統計表">📊</button>
     <button type="button" class="fab" id="fabCal" title="開花日程" aria-label="開花日程">📅</button>
@@ -1578,26 +1579,16 @@
     });
   }
 
-  // 管理員登入／登出時，重新整理狀態篩選按鈕（「重點註記」只有管理員有）
-  let chipsAdminState = null;
-  function ensureStatusChips(){
-    if(chipsAdminState === isAdmin) return;
-    chipsAdminState = isAdmin;
-    if(!isAdmin && activeStatus === "重點註記") activeStatus = "全部狀態";
-    renderStatusChips();
-  }
-
   const STATUS_FILTERS = {
     "全部狀態": { icon: "🌈" },
     "空閒中":   { icon: "🏃🏻" },
     "冷卻中":   { icon: "❄️" },
-    "重點註記": { icon: "📌", adminOnly: true },   // 只有管理員看得到
+    "重點註記": { icon: "📌" },
   };
 
   function renderStatusChips(){
     statusFilterBar.innerHTML = "";
     Object.keys(STATUS_FILTERS).forEach(s => {
-      if(STATUS_FILTERS[s].adminOnly && !isAdmin) return;
       const btn = document.createElement('button');
       btn.className = 'chip' + (s === activeStatus ? ' active' : '');
       btn.type = 'button';
@@ -1787,7 +1778,7 @@
       btn.classList.toggle('on', on);
       btn.textContent = on ? '📌 已重點註記' : '📌 重點註記';
     });
-    document.querySelectorAll(`[data-watch-banner="${id}"]`).forEach(b => b.classList.toggle('show', on));
+    document.querySelectorAll(`[data-watch-chip="${id}"]`).forEach(b => b.classList.toggle('show', on));
     renderSuggest();
     renderWatchDock();
     if(!API_URL) return;
@@ -2205,7 +2196,7 @@
     }
   });
 
-  // ---------- 重點田面板（管理員）：顯示重點註記的花田目前的倒數狀況和花痕剩餘 ----------
+  // ---------- 重點田面板（所有人都看得到；只有管理員能在卡片上設定／取消註記）：顯示重點註記的花田目前的倒數狀況和花痕剩餘 ----------
   // 種植提醒狀態：一般花田以「5 天沒種就沒花痕」為期限；
   // 重點註記（容易被偷田）的花田，目標是 1～2 天就要種一次，所以期限抓 2 天。
   const PLANT_TARGET_MS = 2 * 24 * 60 * 60 * 1000;
@@ -2260,8 +2251,6 @@
     const fab = document.getElementById('fabWatch');
     const listEl = document.getElementById('wtList');
     if(!fab || !listEl) return;
-    fab.style.display = isAdmin ? '' : 'none';
-    if(!isAdmin){ setWtDock(false); return; }
 
     const now = Date.now();
     const items = flowers.filter(f => f.watch && !f.hidden)
@@ -2275,7 +2264,9 @@
     badge.style.display = urgentN > 0 ? '' : 'none';
 
     if(items.length === 0){
-      listEl.innerHTML = '<div class="rec-empty">還沒有重點註記的花田<br>到花田卡片按「📌 重點註記」，就會出現在這裡</div>';
+      listEl.innerHTML = isAdmin
+        ? '<div class="rec-empty">還沒有重點註記的花田<br>到花田卡片按「📌 重點註記」，就會出現在這裡</div>'
+        : '<div class="rec-empty">目前沒有重點註記的花田</div>';
       return;
     }
 
@@ -2823,7 +2814,6 @@
       hiddenGrid.innerHTML = '';
     }
 
-    ensureStatusChips();
     renderRecords();
     renderSuggest();
     renderWatchDock();
@@ -2910,15 +2900,10 @@
         ? `<span class="hidden-badge">🙈 已隱藏（訪客看不到）</span>`
         : '';
 
-      const watchBannerHtml = isAdmin
-        ? `<div class="watch-banner ${f.watch ? 'show' : ''}" data-watch-banner="${f.id}">📌 重點註記：這個田容易被偷田，盡量 1～2 天就種一次！</div>`
-        : '';
-
       card.innerHTML = `
         ${hiddenBadge}
-        ${watchBannerHtml}
         <div class="card-top">
-          <div class="card-loc">📍 ${escapeHtml(f.name)}</div>
+          <div class="card-loc">📍 ${escapeHtml(f.name)}<span class="watch-chip ${f.watch ? 'show' : ''}" data-watch-chip="${f.id}">📌 易被偷田！</span></div>
           <span class="color-badge" style="background:${regionStyle(f.region).bg}">${escapeHtml(f.region || '其他')}</span>
         </div>
         <div class="status-row" data-status-for="${f.id}">
