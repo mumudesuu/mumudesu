@@ -18,6 +18,9 @@ button.red{background:var(--red)}
 button:disabled{opacity:.5}
 input{font:inherit;background:#0c1713;border:1px solid var(--line);color:var(--txt);border-radius:8px;padding:8px;width:100%}
 .hide{display:none!important}
+.badge{display:inline-block;min-width:18px;height:18px;line-height:18px;padding:0 5px;margin-left:6px;border-radius:9px;background:var(--red);color:#fff;font-size:12px;text-align:center}
+h4.sec{margin:14px 0 4px;color:var(--sub);font-size:14px}
+.nb{display:flex;flex-direction:column;gap:10px;width:min(320px,90vw)}
 a.back{color:var(--txt);text-decoration:none;border:1px solid var(--line);border-radius:8px;padding:7px 12px;font-size:14px;white-space:nowrap}
 a.back:hover{background:var(--card)}
 #login{height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;text-align:center;padding:20px}
@@ -59,6 +62,10 @@ section{flex:1;display:flex;flex-direction:column;min-width:0}
   <h1>沐的GPX路徑資料庫</h1>
   <div id="loginMsg" style="color:var(--sub)">請使用 Google 帳號登入</div>
   <div id="gbtn"></div>
+  <div id="nickBox" class="nb hide">
+    <input id="nickIn" maxlength="20" placeholder="請設定您的暱稱（最多 20 字）">
+    <button onclick="saveNick()">儲存暱稱</button>
+  </div>
   <button class="ghost hide" id="relogin" onclick="logout()">登出</button>
 </div>
 
@@ -67,7 +74,8 @@ section{flex:1;display:flex;flex-direction:column;min-width:0}
     <a class="back" href="index.html">← 回上一頁</a>
     <h1>沐的GPX路徑資料庫</h1>
     <small id="who"></small>
-    <button class="ghost admin hide" onclick="openUsers()">使用者審核</button>
+    <button class="ghost nonadmin" onclick="editNick()">暱稱</button>
+    <button class="ghost admin hide" onclick="openUsers()">使用者審核<span id="ubadge" class="badge hide">0</span></button>
     <button class="ghost" onclick="logout()">登出</button>
   </header>
   <main>
@@ -149,21 +157,40 @@ async function onCred(res){
   $('loginMsg').textContent='驗證中…';
   const r = await call('login',{idToken:res.credential}).catch(e=>({ok:false,error:String(e)}));
   if(!r.ok){$('loginMsg').textContent='登入失敗：'+r.error;return}
-  saveSess({token:r.token,exp:Date.now()+SESSION_DAYS*864e5,email:r.email,role:r.role});
+  saveSess({token:r.token,exp:Date.now()+SESSION_DAYS*864e5,email:r.email,role:r.role,nick:r.nick||''});
   enter(r);
 }
+function askNick(r){
+  $('app').classList.add('hide'); $('login').classList.remove('hide');
+  $('gbtn').classList.add('hide'); $('relogin').classList.remove('hide');
+  $('loginMsg').textContent='第一次登入，請先設定暱稱（站長只會看到暱稱和信箱）';
+  $('nickBox').classList.remove('hide'); $('nickBox').dataset.r=JSON.stringify(r); $('nickIn').focus();
+}
+async function saveNick(){
+  const nick=$('nickIn').value.trim(); if(!nick)return toast('請輸入暱稱');
+  const r=await call('setNick',{nick}); if(!r.ok)return toast(r.error);
+  const o=JSON.parse($('nickBox').dataset.r||'{}'); o.nick=r.nick;
+  $('nickBox').classList.add('hide'); enter(o);
+}
+async function editNick(){
+  const n=prompt('修改暱稱（最多 20 字）',S.nick||''); if(!n||!n.trim())return;
+  const r=await call('setNick',{nick:n}); if(!r.ok)return toast(r.error);
+  S.nick=r.nick; localStorage.setItem('gpxSess',JSON.stringify(S)); $('who').textContent=r.nick; toast('暱稱已更新');
+}
 function enter(r){
-  S.role=r.role; localStorage.setItem('gpxSess',JSON.stringify(S));
+  S.role=r.role; S.email=r.email||S.email; S.nick=r.nick||''; localStorage.setItem('gpxSess',JSON.stringify(S));
+  if(r.role!=='admin'&&!r.nick)return askNick(r);
   if(r.status!=='approved'){
     $('app').classList.add('hide'); $('login').classList.remove('hide'); $('gbtn').classList.add('hide');
     $('relogin').classList.remove('hide');
-    $('loginMsg').textContent = r.status==='rejected' ? '您的申請未通過。' : '已送出註冊申請（'+(r.email||S.email)+'），請等待站長核准後重新整理頁面。';
+    $('loginMsg').textContent = r.status==='rejected' ? '您的申請未通過。' : '已送出註冊申請（暱稱：'+S.nick+'），請等待站長核准後重新整理頁面。';
     return;
   }
   $('login').classList.add('hide'); $('app').classList.remove('hide');
-  $('who').textContent = r.email||S.email;
+  $('who').textContent = r.role==='admin' ? (r.email||S.email) : S.nick;
   document.querySelectorAll('.admin').forEach(e=>e.classList.toggle('hide',r.role!=='admin'));
-  initMap(); loadList();
+  document.querySelectorAll('.nonadmin').forEach(e=>e.classList.toggle('hide',r.role==='admin'));
+  initMap(); loadList(); if(r.role==='admin')refreshBadge();
 }
 function logout(){localStorage.removeItem('gpxSess');S=null;if(window.google&&google.accounts)google.accounts.id.disableAutoSelect();location.reload()}
 
@@ -311,13 +338,27 @@ async function renameRoute(){
   const r=await call('rename',{id:cur.id,name:n}); if(!r.ok)return toast(r.error);
   cur.name=n; $('title').textContent=n+'（'+pts.length+' 點）'; loadList();
 }
+async function refreshBadge(){
+  const r=await call('users').catch(()=>null); if(!r||!r.ok)return null;
+  const n=r.users.filter(u=>u.status!=='approved'&&u.status!=='rejected').length;
+  $('ubadge').textContent=n; $('ubadge').classList.toggle('hide',!n);
+  return r.users;
+}
 async function openUsers(){
-  const r=await call('users'); if(!r.ok)return toast(r.error);
-  const lab={pending:'待審核',approved:'已核准',rejected:'已拒絕'};
-  $('mbody').innerHTML='<h3 style="margin-top:0">使用者審核</h3>'+(r.users.map(u=>
-    `<div class="urow"><span>${esc(u.name)}<br><small style="color:var(--sub)">${esc(u.email)} · ${lab[u.status]||u.status}</small></span>
-     <button onclick="setUser('${esc(u.email)}','approved')">核准</button>
-     <button class="red" onclick="setUser('${esc(u.email)}','rejected')">拒絕</button></div>`).join('')||'<div style="color:var(--sub)">目前沒有申請</div>');
+  const us=await refreshBadge(); if(!us)return toast('讀取失敗');
+  const row=(u,btns)=>`<div class="urow"><span>${esc(u.nick||'（尚未設定暱稱）')}<br><small style="color:var(--sub)">${esc(u.email)}</small></span>${btns}</div>`;
+  const ok=b=>`<button onclick="setUser('${b}','approved')">核准</button>`;
+  const no=b=>`<button class="red" onclick="setUser('${b}','rejected')">${'取消'}</button>`;
+  const pend=us.filter(u=>u.status!=='approved'&&u.status!=='rejected');
+  const rej=us.filter(u=>u.status==='rejected');
+  const appr=us.filter(u=>u.status==='approved');
+  const list=(a,f)=>a.map(f).join('')||'<div style="color:var(--sub);padding:6px 0">無</div>';
+  $('mbody').innerHTML='<h3 style="margin:0">使用者審核</h3>'+
+    `<h4 class="sec">未核准（${pend.length+rej.length}）</h4>`+
+    list(pend,u=>row(u,ok(esc(u.email))+`<button class="red" onclick="setUser('${esc(u.email)}','rejected')">拒絕</button>`))+
+    list(rej,u=>row(u,'<small style="color:var(--sub)">已拒絕</small>'+ok(esc(u.email)))).replace('<div style="color:var(--sub);padding:6px 0">無</div>','')+
+    `<h4 class="sec">已核准（${appr.length}）</h4>`+
+    list(appr,u=>row(u,`<button class="red" onclick="setUser('${esc(u.email)}','rejected')">取消核准</button>`));
   $('modal').classList.remove('hide');
 }
 async function setUser(email,status){
