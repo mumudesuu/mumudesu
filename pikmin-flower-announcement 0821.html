@@ -599,6 +599,21 @@
   .sg-name small{ display:block; font-weight:500; font-size:11.5px; opacity:.75; }
   .sg-status{ text-align:right; line-height:1.4; }
   .sg-status small{ display:block; font-weight:500; font-size:11.5px; opacity:.85; }
+  .wt-dock .sg-dock-head{ background:#F2994A; }
+  .wt-dock .sg-dock-title .rec-count{ background:#fff; color:#B36A00; }
+  .wt-row{
+    display:grid; grid-template-columns:minmax(0,1fr) 34px; gap:3px 8px; align-items:start;
+    border-radius:14px; padding:9px 12px; font-size:13.5px; font-weight:700; background:#EFF7F1;
+  }
+  .wt-row.lost{ background:#FFE0DC; }
+  .wt-row.urgent{ background:#FFEBD3; }
+  .wt-row.warn{ background:#FFF6DC; }
+  .wt-row.none{ background:#ECE8F8; }
+  .wt-name{ grid-column:1; }
+  .wt-name small{ font-weight:500; font-size:11.5px; opacity:.75; margin-left:4px; }
+  .wt-row .rec-copy, .wt-row .rec-copy-ph{ grid-column:2; grid-row:1 / span 3; }
+  .wt-line{ grid-column:1; font-size:12.5px; font-weight:700; }
+  .wt-last{ grid-column:1; font-size:11px; font-weight:500; opacity:.75; }
   .sg-note{ font-size:11.5px; color:#7C9686; line-height:1.6; margin:4px 2px 0; }
   .rec-count.alert{ background:#E5584F; }
   @media (max-width:520px){
@@ -1177,12 +1192,21 @@
   </section>
 
   <div class="fab-group" aria-label="快速跳轉">
+    <button type="button" class="fab" id="fabWatch" title="重點註記的花田" aria-label="重點註記的花田" aria-expanded="false" style="display:none;">📌<span class="fab-badge" id="fabWatchBadge" style="display:none;"></span></button>
     <button type="button" class="fab" id="fabSg" title="建議種植順序" aria-label="建議種植順序" aria-expanded="false">🧭<span class="fab-badge" id="fabSgBadge" style="display:none;"></span></button>
     <button type="button" class="fab" id="fabOdds" title="開花機率統計表" aria-label="開花機率統計表">📊</button>
     <button type="button" class="fab" id="fabCal" title="開花日程" aria-label="開花日程">📅</button>
     <button type="button" class="fab" id="fabRecords" title="跳到種植紀錄" aria-label="跳到種植紀錄">🌱</button>
     <button type="button" class="fab" id="fabTop" title="回到最上面" aria-label="回到最上面">⬆️</button>
   </div>
+
+  <aside class="sg-dock wt-dock" id="wtDock" aria-label="重點註記的花田">
+    <div class="sg-dock-head">
+      <span class="sg-dock-title">📌 重點田 <span class="rec-count" id="wtCount">0</span></span>
+      <button type="button" class="sg-dock-close" id="wtDockClose" aria-label="收合">收合 ▾</button>
+    </div>
+    <div class="rec-list sg-dock-body" id="wtList"></div>
+  </aside>
 
   <aside class="sg-dock" id="sgDock" aria-label="建議種植順序">
     <div class="sg-dock-head">
@@ -1554,15 +1578,26 @@
     });
   }
 
+  // 管理員登入／登出時，重新整理狀態篩選按鈕（「重點註記」只有管理員有）
+  let chipsAdminState = null;
+  function ensureStatusChips(){
+    if(chipsAdminState === isAdmin) return;
+    chipsAdminState = isAdmin;
+    if(!isAdmin && activeStatus === "重點註記") activeStatus = "全部狀態";
+    renderStatusChips();
+  }
+
   const STATUS_FILTERS = {
     "全部狀態": { icon: "🌈" },
     "空閒中":   { icon: "🏃🏻" },
     "冷卻中":   { icon: "❄️" },
+    "重點註記": { icon: "📌", adminOnly: true },   // 只有管理員看得到
   };
 
   function renderStatusChips(){
     statusFilterBar.innerHTML = "";
     Object.keys(STATUS_FILTERS).forEach(s => {
+      if(STATUS_FILTERS[s].adminOnly && !isAdmin) return;
       const btn = document.createElement('button');
       btn.className = 'chip' + (s === activeStatus ? ' active' : '');
       btn.type = 'button';
@@ -1754,6 +1789,7 @@
     });
     document.querySelectorAll(`[data-watch-banner="${id}"]`).forEach(b => b.classList.toggle('show', on));
     renderSuggest();
+    renderWatchDock();
     if(!API_URL) return;
 
     queueOp(async () => {
@@ -2157,7 +2193,7 @@
     document.getElementById('sgDock').classList.toggle('open', open);
     document.getElementById('fabSg').setAttribute('aria-expanded', open ? 'true' : 'false');
     try{ localStorage.setItem(SG_OPEN_KEY, open ? '1' : '0'); } catch(err){}
-    if(open) renderSuggest();
+    if(open){ renderSuggest(); document.getElementById('wtDock').classList.remove('open'); document.getElementById('fabWatch').setAttribute('aria-expanded', 'false'); }
   }
   document.getElementById('fabSg').addEventListener('click', () => {
     setSgDock(!document.getElementById('sgDock').classList.contains('open'));
@@ -2185,6 +2221,104 @@
       renderSuggest();
     }
   });
+
+  // ---------- 重點田面板（管理員）：顯示重點註記的花田目前的倒數狀況和花痕剩餘 ----------
+  function trailInfo(f, now){
+    const last = lastPlantedAt(f);
+    if(!last) return { tier: 'none', text: '🆕 尚無種植紀錄', last: 0 };
+    const remain = last + NO_TRAIL_MS - now;
+    if(remain <= 0) return { tier: 'lost', text: '🔴 花痕已消失（超過 5 天沒種）', last: last };
+    const span = formatSpan(remain);
+    if(remain < 24 * 3600 * 1000) return { tier: 'urgent', text: `🟠 花痕剩 ${span}`, last: last };
+    if(remain < 48 * 3600 * 1000) return { tier: 'warn', text: `🟡 花痕剩 ${span}`, last: last };
+    return { tier: 'ok', text: `🟢 花痕剩 ${span}`, last: last };
+  }
+  function countdownInfo(f, now){
+    const phase = getFlowerPhase(f);
+    if(phase === 'harvest'){
+      const end = Math.min(f.cooldownStart + HARVEST_WINDOW_MS, f.cooldownUntil);
+      return `🍒 可採果，剩 ${formatRemain(end - now)}`;
+    }
+    if(phase === 'cooling') return `❄️ 冷卻中，剩 ${formatRemain(f.cooldownUntil - now)}`;
+    if(phase === 'expired') return '⏰ 倒數結束，等待清除';
+    return '🏃 空閒待命中';
+  }
+
+  function renderWatchDock(){
+    const fab = document.getElementById('fabWatch');
+    const listEl = document.getElementById('wtList');
+    if(!fab || !listEl) return;
+    fab.style.display = isAdmin ? '' : 'none';
+    if(!isAdmin){ setWtDock(false); return; }
+
+    const now = Date.now();
+    const items = flowers.filter(f => f.watch && !f.hidden)
+      .map(f => ({ f: f, trail: trailInfo(f, now) }))
+      .sort((a, b) => (a.trail.last - b.trail.last) || String(a.f.name).localeCompare(String(b.f.name), 'zh-Hant', { numeric:true }));
+
+    const urgentN = items.filter(it => ['lost', 'urgent', 'none'].includes(it.trail.tier)).length;
+    document.getElementById('wtCount').textContent = items.length;
+    const badge = document.getElementById('fabWatchBadge');
+    badge.textContent = urgentN;
+    badge.style.display = urgentN > 0 ? '' : 'none';
+
+    if(items.length === 0){
+      listEl.innerHTML = '<div class="rec-empty">還沒有重點註記的花田<br>到花田卡片按「📌 重點註記」，就會出現在這裡</div>';
+      return;
+    }
+
+    listEl.innerHTML = items.map(({ f, trail }) => {
+      const copyBtn = f.coord
+        ? `<button type="button" class="rec-copy" data-id="${escapeHtml(String(f.id))}" title="複製座標" aria-label="複製 ${escapeHtml(f.name)} 的座標">📋</button>`
+        : `<span class="rec-copy-ph"></span>`;
+      return `<div class="wt-row ${trail.tier}" data-wt="${escapeHtml(String(f.id))}">
+        <div class="wt-name">${escapeHtml(f.name)}<small>${escapeHtml(f.region || '其他')}${f.flowerType ? ' · 🌼 ' + escapeHtml(f.flowerType) : ''}</small></div>
+        <div class="wt-line wt-cd">${countdownInfo(f, now)}</div>
+        <div class="wt-line wt-trail">${trail.text}</div>
+        <div class="wt-last">${trail.last ? '上次種植紀錄 ' + formatCheckedTime(trail.last) : '建議先去種，建立紀錄'}</div>
+        ${copyBtn}
+      </div>`;
+    }).join('') + '<div class="sg-note">花痕＝距離上次種植紀錄 5 天內；超過 5 天沒種就沒有花痕，容易被偷田。隱藏的花田不列入。</div>';
+  }
+
+  // 面板開著時每秒更新倒數與花痕的文字（不重畫整個清單）
+  function updateWatchLive(){
+    if(!document.getElementById('wtDock').classList.contains('open')) return;
+    const now = Date.now();
+    document.querySelectorAll('#wtList .wt-row').forEach(row => {
+      const f = flowers.find(x => x.id === row.dataset.wt);
+      if(!f) return;
+      row.querySelector('.wt-cd').textContent = countdownInfo(f, now);
+      const t = trailInfo(f, now);
+      row.querySelector('.wt-trail').textContent = t.text;
+      row.className = 'wt-row ' + t.tier;
+    });
+  }
+
+  function setWtDock(open){
+    const dock = document.getElementById('wtDock');
+    dock.classList.toggle('open', open);
+    document.getElementById('fabWatch').setAttribute('aria-expanded', open ? 'true' : 'false');
+    if(open){ setSgDock(false); renderWatchDock(); }
+  }
+  document.getElementById('fabWatch').addEventListener('click', () => {
+    setWtDock(!document.getElementById('wtDock').classList.contains('open'));
+  });
+  document.getElementById('wtDockClose').addEventListener('click', () => setWtDock(false));
+  document.getElementById('wtList').addEventListener('click', (e) => {
+    const copyBtn = e.target && e.target.closest ? e.target.closest('.rec-copy') : null;
+    if(!copyBtn) return;
+    const f = flowers.find(x => x.id === copyBtn.dataset.id);
+    if(f && f.coord){
+      copyToClipboard(f.coord, () => {
+        copyBtn.textContent = '✅';
+        copyBtn.classList.add('copied');
+        setTimeout(() => { copyBtn.textContent = '📋'; copyBtn.classList.remove('copied'); }, 1400);
+      });
+    }
+  });
+  setInterval(updateWatchLive, 1000);
+  setInterval(renderWatchDock, 60000);
 
   // ---------- 一鍵清除已倒數結束的花田（管理員） ----------
   function getExpiredFields(){
@@ -2630,6 +2764,9 @@
     } else if(activeStatus === "冷卻中"){
       filtered = filtered.filter(f => getFlowerPhase(f) !== 'idle');
       hiddenFiltered = hiddenFiltered.filter(f => getFlowerPhase(f) !== 'idle');
+    } else if(activeStatus === "重點註記"){
+      filtered = filtered.filter(f => f.watch);
+      hiddenFiltered = hiddenFiltered.filter(f => f.watch);
     }
 
     // 排序規則：
@@ -2673,8 +2810,10 @@
       hiddenGrid.innerHTML = '';
     }
 
+    ensureStatusChips();
     renderRecords();
     renderSuggest();
+    renderWatchDock();
     updateBulkBar();
     updateAllCountdowns();
   }
@@ -2706,8 +2845,14 @@
         </button>
       `;
 
+      const watchRowHtml = `
+        <div class="flag-row watch-row">
+          <button type="button" class="watch-btn ${f.watch ? 'on' : ''}" data-id="${f.id}">${f.watch ? '📌 已重點註記' : '📌 重點註記'}</button>
+          <span class="watch-tip">標記容易被偷田的花田，記得多去種田</span>
+        </div>`;
+
       const controlsHtml = isAdmin
-        ? `<div class="cooldown-btns">${cooldownBtns}</div>${customCooldownHtml}<div class="cooldown-btns">${hideBtnHtml}</div>`
+        ? `<div class="cooldown-btns">${cooldownBtns}</div>${customCooldownHtml}${watchRowHtml}<div class="cooldown-btns">${hideBtnHtml}</div>`
         : `<div class="locked-hint">🔒 僅管理員可操作倒數，訪客只能查看狀態</div>`;
 
       const seedlingHtml = (f.seedlingCount !== null && f.seedlingCount !== undefined && f.seedlingCount !== '')
@@ -2737,10 +2882,6 @@
             <input type="checkbox" class="helper-check" data-id="${f.id}" data-helper="${n}" ${(f.helpers || []).includes(n) ? 'checked' : ''} />
             ${n}
           </label>`).join('')}
-        </div>
-        <div class="flag-row watch-row">
-          <button type="button" class="watch-btn ${f.watch ? 'on' : ''}" data-id="${f.id}">${f.watch ? '📌 已重點註記' : '📌 重點註記'}</button>
-          <span class="watch-tip">標記容易被偷田的花田，記得多去種田</span>
         </div>
       ` : '';
 
