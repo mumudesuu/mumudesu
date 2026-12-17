@@ -985,7 +985,7 @@
   .hidden-section details:not([open]) .hidden-section-title::after{ transform:rotate(-90deg); }
   .hidden-section details[open] .hidden-section-title{ margin-bottom:16px; }
   .hidden-count{ margin-left:6px; font-size:13px; background:#B7A6C2; color:#fff; border-radius:999px; padding:1px 9px; font-weight:700; }
-  .helper-label{ font-size:12.5px; font-weight:800; color:#6B4A9A; }
+  .helper-label{ flex:0 0 100%; font-size:12.5px; font-weight:800; color:#6B4A9A; }  /* 標題獨占一行，勾選框在下一行 */
   .hidden-section .grid{
     margin: 0;
   }
@@ -1368,6 +1368,8 @@
   let opChain = Promise.resolve();
   let pendingLoad = false;    // 因為正在編輯而延後的同步
   let pendingRerender = false;// 因為正在編輯而延後的重新排序
+  let lastHelperEditAt = 0;   // 最後一次勾選「協助種田的人」的時間（勾完 6 秒內視為還在編輯，不自動重繪）
+  let needSyncAfterOps = false; // 背景操作送完後，是否需要跟雲端同步一次
   let lastEditAt = 0;         // 最後一次在花田卡片裡輸入的時間
 
   const grid = document.getElementById('grid');
@@ -1468,6 +1470,7 @@
   // 是否正在編輯花田卡片：輸入框有游標、或剛打了字還沒儲存、或登入申請視窗開著
   function isEditingCard(){
     if(document.getElementById('applyOverlay')) return true;
+    if(Date.now() - lastHelperEditAt < 6000) return true; // 剛勾選完，可能還要勾下一個
     const a = document.activeElement;
     if(a && a.matches && a.matches('input, textarea, select') && a.type !== 'checkbox' &&
        a.closest && a.closest('#grid, #hiddenGrid')){
@@ -1508,11 +1511,15 @@
   });
 
   // 背景依序送出操作；畫面已經先更新，送完之後（不管成功失敗）都會再跟雲端同步一次
-  function queueOp(task){
+  function queueOp(task, opts){
     pendingOps++;
+    if(!opts || opts.sync !== false) needSyncAfterOps = true; // 開始/清除倒數：送完後跟雲端同步一次
     opChain = opChain.then(task).catch(err => console.error(err)).finally(() => {
       pendingOps--;
-      if(pendingOps === 0) pendingLoad = true;
+      if(pendingOps === 0 && needSyncAfterOps){
+        needSyncAfterOps = false;
+        pendingLoad = true;
+      }
     });
   }
 
@@ -1686,7 +1693,9 @@
     setTimeout(() => { input.style.borderColor = ''; }, 900);
   }
 
-  // 勾選/取消「協助種田的人」：畫面先立刻更新，再到背景送出
+  // 勾選/取消「協助種田的人」：
+  // 勾的當下只更新資料並在背景送出，不重繪畫面（勾選框本來就已經是勾選的樣子）；
+  // 送出成功就不用再同步，失敗才會跟雲端同步還原。這樣連續勾好幾個不會一直閃動刷新。
   function toggleHelper(id, name, checked){
     if(!isAdmin) return;
     const f = flowers.find(x => x.id === id);
@@ -1697,7 +1706,7 @@
     f.helpers = HELPERS.filter(n => set.has(n));
     const helpersParam = f.helpers.join(',');
     dataVersion++;
-    renderCards();
+    lastHelperEditAt = Date.now();
     if(!API_URL) return;
 
     queueOp(async () => {
@@ -1706,12 +1715,14 @@
         const res = await fetch(url);
         const data = await res.json();
         if(!data.ok){
+          needSyncAfterOps = true;
           alert('操作失敗：' + (data.error || '未知錯誤，請重新登入管理員') + '\n畫面會還原成雲端上的最新狀態');
         }
       } catch(err){
+        needSyncAfterOps = true;
         alert('連線失敗，請檢查網路連線\n畫面會還原成雲端上的最新狀態');
       }
-    });
+    }, { sync: false });
   }
 
   // 切換花田是否對訪客隱藏
