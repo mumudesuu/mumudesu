@@ -656,6 +656,7 @@
   .fab:active{ transform:translateY(1px) scale(.95); }
   .fab small{ display:none; }
   .records{ scroll-margin-top:16px; }
+  #recordsSection{ margin-top:48px; }
 
   /* ---------- planting records ---------- */
   .records{
@@ -964,7 +965,7 @@
   .empty .emoji{ font-size:40px; display:block; margin-bottom:10px;}
 
   .hidden-section{
-    margin-top: 40px;
+    margin-top: 36px;
     padding: 20px;
     border: 3px dashed #B7A6C2;
     border-radius: 24px;
@@ -1146,17 +1147,18 @@
     <!-- cards injected by JS -->
   </main>
 
-  <section class="hidden-section" id="hiddenSection" style="display:none;">
-    <details id="hiddenDetails">
-      <summary class="hidden-section-title">🙈 已隱藏花田（訪客看不到，只有你自己看得到）<span class="hidden-count" id="hiddenCount"></span></summary>
-      <div class="grid" id="hiddenGrid"></div>
-    </details>
-  </section>
 
   <section class="records" id="recordsSection">
     <details open>
       <summary>🌱 種植紀錄 <span class="rec-count" id="recCount">0</span></summary>
       <div class="rec-list" id="recList"></div>
+    </details>
+  </section>
+
+  <section class="hidden-section" id="hiddenSection" style="display:none;">
+    <details id="hiddenDetails">
+      <summary class="hidden-section-title">🙈 已隱藏花田（訪客看不到，只有你自己看得到）<span class="hidden-count" id="hiddenCount"></span></summary>
+      <div class="grid" id="hiddenGrid"></div>
     </details>
   </section>
 
