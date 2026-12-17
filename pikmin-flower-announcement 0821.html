@@ -975,8 +975,16 @@
     font-size: 17px;
     color: #6B5A80;
     text-align:center;
-    margin: 0 0 16px;
+    margin: 0;
+    cursor:pointer;
+    list-style:none;
   }
+  .hidden-section-title::-webkit-details-marker{ display:none; }
+  .hidden-section-title::after{ content:" ▾"; display:inline-block; transition:transform .2s ease; }
+  .hidden-section details:not([open]) .hidden-section-title::after{ transform:rotate(-90deg); }
+  .hidden-section details[open] .hidden-section-title{ margin-bottom:16px; }
+  .hidden-count{ margin-left:6px; font-size:13px; background:#B7A6C2; color:#fff; border-radius:999px; padding:1px 9px; font-weight:700; }
+  .helper-label{ font-size:12.5px; font-weight:800; color:#6B4A9A; }
   .hidden-section .grid{
     margin: 0;
   }
@@ -1127,7 +1135,7 @@
 
   <div class="search-bar" id="searchBar">
     <span aria-hidden="true">🔍</span>
-    <input type="search" id="searchInput" placeholder="搜尋花田（名稱、地區、花種、座標、備註）" autocomplete="off" />
+    <input type="search" id="searchInput" placeholder="搜尋花田名稱" autocomplete="off" />
     <button type="button" class="search-clear" id="searchClear" aria-label="清除搜尋">✕</button>
   </div>
   <div class="bulk-bar" id="bulkBar">
@@ -1139,8 +1147,10 @@
   </main>
 
   <section class="hidden-section" id="hiddenSection" style="display:none;">
-    <h2 class="hidden-section-title">🙈 已隱藏花田（訪客看不到，只有你自己看得到）</h2>
-    <div class="grid" id="hiddenGrid"></div>
+    <details id="hiddenDetails">
+      <summary class="hidden-section-title">🙈 已隱藏花田（訪客看不到，只有你自己看得到）<span class="hidden-count" id="hiddenCount"></span></summary>
+      <div class="grid" id="hiddenGrid"></div>
+    </details>
   </section>
 
   <section class="records" id="recordsSection">
@@ -1185,6 +1195,13 @@
 </div>
 
 <script>
+  // 協助種田的人（要新增人名：在這裡加，後端 沐Code.gs 的 HELPER_NAMES 也要同步加）
+  const HELPERS = ['EGG', 'LINDA'];
+  function parseHelpers(v){
+    const list = Array.isArray(v) ? v : String(v || '').split(/[,，、&\s]+/);
+    return HELPERS.filter(n => list.indexOf(n) !== -1);
+  }
+
   const REGIONS = {
     "全部": { dot: "linear-gradient(135deg,#FF9A3C,#5FC1DE,#B080E0)", bg: "#3E9166" },
     "印度": { dot: "#FF9A3C", bg: "#E8813C" },
@@ -1390,6 +1407,7 @@
       seedlingCount: (raw.seedlingCount !== undefined && raw.seedlingCount !== '' && raw.seedlingCount !== null)
         ? raw.seedlingCount : null,
       flowerType: raw.flowerType || '',
+      helpers: parseHelpers(raw.helpers),
       seedlingCheckedAt: raw.seedlingCheckedAt ? Number(raw.seedlingCheckedAt) : null,
       budCheckedAt: raw.budCheckedAt ? Number(raw.budCheckedAt) : null,
       hidden: String(raw.hidden).toUpperCase() === 'TRUE',
@@ -1666,31 +1684,32 @@
     setTimeout(() => { input.style.borderColor = ''; }, 900);
   }
 
-  // 勾選/取消花苗、花苞。勾選時記錄當下時間，取消時清空。
-  async function toggleFlag(id, flagKey, checked){
+  // 勾選/取消「協助種田的人」：畫面先立刻更新，再到背景送出
+  function toggleHelper(id, name, checked){
     if(!isAdmin) return;
+    const f = flowers.find(x => x.id === id);
+    if(!f) return;
 
-    if(!API_URL){
-      const f = flowers.find(x => x.id === id);
-      if(!f) return;
-      f[flagKey] = checked ? Date.now() : null;
-      renderCards();
-      return;
-    }
-
+    const set = new Set(f.helpers || []);
+    if(checked) set.add(name); else set.delete(name);
+    f.helpers = HELPERS.filter(n => set.has(n));
+    const helpersParam = f.helpers.join(',');
     dataVersion++;
-    try{
-      const url = `${API_URL}?action=updateFlag&id=${encodeURIComponent(id)}&flag=${encodeURIComponent(flagKey)}&checked=${checked ? 'true' : 'false'}&idToken=${encodeURIComponent(idToken)}`;
-      const res = await fetch(url);
-      const data = await res.json();
-      if(!data.ok){
-        alert('操作失敗：' + (data.error || '未知錯誤，請重新登入管理員'));
+    renderCards();
+    if(!API_URL) return;
+
+    queueOp(async () => {
+      try{
+        const url = `${API_URL}?action=updateHelpers&id=${encodeURIComponent(id)}&helpers=${encodeURIComponent(helpersParam)}&idToken=${encodeURIComponent(idToken)}`;
+        const res = await fetch(url);
+        const data = await res.json();
+        if(!data.ok){
+          alert('操作失敗：' + (data.error || '未知錯誤，請重新登入管理員') + '\n畫面會還原成雲端上的最新狀態');
+        }
+      } catch(err){
+        alert('連線失敗，請檢查網路連線\n畫面會還原成雲端上的最新狀態');
       }
-      await loadFields();
-    } catch(err){
-      alert('連線失敗，請檢查網路連線');
-      await loadFields();
-    }
+    });
   }
 
   // 切換花田是否對訪客隱藏
@@ -2142,7 +2161,7 @@
     let rows = records.filter(r => activeRegion === "全部" || regionGroup(r.region) === activeRegion);
     if(tokens.length){
       rows = rows.filter(r => {
-        const hay = [r.name, r.id, r.region, r.flowerType].join(' ').toLowerCase();
+        const hay = String(r.name || '').toLowerCase(); // 只比對花田名稱
         return tokens.every(t => hay.includes(t));
       });
     }
@@ -2536,8 +2555,7 @@
     const tokens = searchQuery.toLowerCase().split(/\s+/).filter(Boolean);
     if(tokens.length){
       const match = f => {
-        const hay = [f.name, f.id, f.region, f.flowerType, f.coord, (f.notes || []).join(' ')]
-          .join(' ').toLowerCase();
+        const hay = String(f.name || '').toLowerCase(); // 只比對花田名稱
         return tokens.every(t => hay.includes(t));
       };
       filtered = filtered.filter(match);
@@ -2555,14 +2573,21 @@
     }
 
     // 排序規則：
-    // 1. 有在倒數的（可收成 + 冷卻中 + 倒數結束待清除）排前面，依倒數結束時間由快到慢；
-    // 2. 沒有在倒數（空閒）的排後面，依花田名字排序。
+    // 1. 倒數中、還可以採果（開花後 1 小時內）：採果剩餘時間由少到多
+    // 2. 倒數中、正在冷卻：冷卻剩餘時間由少到多
+    // 3. 倒數已結束、等待清除：結束時間早的在前
+    // 4. 空閒中：依花田名字排序
     const nameCmp = (a, b) => String(a.name).localeCompare(String(b.name), 'zh-Hant', { numeric:true });
+    const phaseRank = { harvest: 0, cooling: 1, expired: 2, idle: 3 };
     const sortByHarvest = (arr) => [...arr].sort((a, b) => {
-      const aCd = getFlowerPhase(a) !== 'idle';
-      const bCd = getFlowerPhase(b) !== 'idle';
-      if(aCd !== bCd) return aCd ? -1 : 1;
-      if(aCd) return (a.cooldownUntil - b.cooldownUntil) || nameCmp(a, b);
+      const pa = getFlowerPhase(a), pb = getFlowerPhase(b);
+      if(pa !== pb) return phaseRank[pa] - phaseRank[pb];
+      if(pa === 'harvest'){
+        const ea = Math.min(a.cooldownStart + HARVEST_WINDOW_MS, a.cooldownUntil);
+        const eb = Math.min(b.cooldownStart + HARVEST_WINDOW_MS, b.cooldownUntil);
+        return (ea - eb) || nameCmp(a, b);
+      }
+      if(pa === 'cooling' || pa === 'expired') return (a.cooldownUntil - b.cooldownUntil) || nameCmp(a, b);
       return nameCmp(a, b);
     });
 
@@ -2580,6 +2605,7 @@
     const hiddenGrid = document.getElementById('hiddenGrid');
     if(isAdmin && hiddenList.length > 0){
       hiddenSection.style.display = '';
+      document.getElementById('hiddenCount').textContent = hiddenList.length;
       hiddenGrid.innerHTML = '';
       hiddenList.forEach((f, i) => hiddenGrid.appendChild(createCardElement(f, i)));
     } else {
@@ -2645,16 +2671,12 @@
 
       const flagRowHtml = isAdmin ? `
         <div class="flag-row">
+          <span class="helper-label">🤝 協助種田的人</span>
+          ${HELPERS.map(n => `
           <label class="flag-check">
-            <input type="checkbox" class="flag-seedling" data-id="${f.id}" ${f.seedlingCheckedAt ? 'checked' : ''} />
-            花苗
-            ${f.seedlingCheckedAt ? `<span class="flag-time">${formatCheckedTime(f.seedlingCheckedAt)}</span>` : ''}
-          </label>
-          <label class="flag-check">
-            <input type="checkbox" class="flag-bud" data-id="${f.id}" ${f.budCheckedAt ? 'checked' : ''} />
-            花苞
-            ${f.budCheckedAt ? `<span class="flag-time">${formatCheckedTime(f.budCheckedAt)}</span>` : ''}
-          </label>
+            <input type="checkbox" class="helper-check" data-id="${f.id}" data-helper="${n}" ${(f.helpers || []).includes(n) ? 'checked' : ''} />
+            ${n}
+          </label>`).join('')}
         </div>
       ` : '';
 
@@ -2708,14 +2730,9 @@
       const shareBtn = card.querySelector('.share-btn');
       shareBtn.addEventListener('click', () => shareFieldInfo(f, shareBtn));
 
-      const flagSeedlingEl = card.querySelector('.flag-seedling');
-      if(flagSeedlingEl){
-        flagSeedlingEl.addEventListener('change', (e) => toggleFlag(f.id, 'seedlingCheckedAt', e.target.checked));
-      }
-      const flagBudEl = card.querySelector('.flag-bud');
-      if(flagBudEl){
-        flagBudEl.addEventListener('change', (e) => toggleFlag(f.id, 'budCheckedAt', e.target.checked));
-      }
+      card.querySelectorAll('.helper-check').forEach(el => {
+        el.addEventListener('change', (e) => toggleHelper(f.id, el.dataset.helper, e.target.checked));
+      });
 
       card.querySelectorAll('[data-action="start"]').forEach(btn => {
         btn.addEventListener('click', () => startCooldown(btn.dataset.id, Number(btn.dataset.min), false));
@@ -2907,7 +2924,7 @@
     }
     lines.push(
       '',
-      `花種：${f.flowerType ? f.flowerType : '尚未設定'}`,
+      `花種：${f.flowerType ? f.flowerType : '尚未設定'}${(f.helpers && f.helpers.length) ? `(w/${f.helpers.join('&')})` : ''}`,
       `苗數：${(f.seedlingCount !== null && f.seedlingCount !== undefined && f.seedlingCount !== '') ? f.seedlingCount + '株' : '未紀錄'}`,
       `地點：${f.coord}`,
       `剩餘：${remainText}`,
