@@ -2123,19 +2123,13 @@
     const countingN = scope.length - plantable.length;
 
     const nameCmpSg = (a, b) => String(a.name).localeCompare(String(b.name), 'zh-Hant', { numeric:true });
+    // 依「下次該種的期限」由近到遠排序：一般花田期限是上次 +5 天，重點田是上次 +2 天，
+    // 所以重點田會更早排到前面；沒有紀錄的排最前面
     const items = plantable
-      .map(f => ({ f: f, last: lastPlantedAt(f) }))
-      .sort((a, b) => (a.last - b.last) || nameCmpSg(a.f, b.f)); // 沒有紀錄(0)排最前面
+      .map(f => ({ f: f, st: plantStatus(f, now) }))
+      .sort((a, b) => (a.st.deadline - b.st.deadline) || nameCmpSg(a.f, b.f));
 
-    const tierOf = (it) => {
-      if(!it.last) return 'none';
-      const remain = it.last + NO_TRAIL_MS - now;
-      if(remain <= 0) return 'lost';
-      if(remain < 24 * 3600 * 1000) return 'urgent';
-      if(remain < 48 * 3600 * 1000) return 'warn';
-      return 'ok';
-    };
-    const urgentN = items.filter(it => { const t = tierOf(it); return t === 'lost' || t === 'urgent' || t === 'none'; }).length;
+    const urgentN = items.filter(it => needsAttention(it.st)).length;
     countEl.textContent = urgentN;
     countEl.classList.toggle('alert', urgentN > 0);
     const badge = document.getElementById('fabSgBadge');
@@ -2150,26 +2144,14 @@
     const shown = sgExpanded ? items : items.slice(0, SG_COLLAPSED_COUNT);
     const rows = shown.map((it, i) => {
       const f = it.f;
-      const tier = tierOf(it);
-      let main, sub;
-      if(tier === 'none'){
-        main = '🆕 尚無種植紀錄';
-        sub = '建議先去種，建立紀錄';
-      } else {
-        const remain = it.last + NO_TRAIL_MS - now;
-        sub = `上次 ${formatCheckedTime(it.last)}　已 ${formatSpan(now - it.last)}`;
-        if(tier === 'lost') main = `🔴 已超過 5 天，花痕消失`;
-        else if(tier === 'urgent') main = `🟠 花痕剩 ${formatSpan(remain)}`;
-        else if(tier === 'warn') main = `🟡 花痕剩 ${formatSpan(remain)}`;
-        else main = `🟢 花痕剩 ${formatSpan(remain)}`;
-      }
+      const st = it.st;
       const copyBtn = f.coord
         ? `<button type="button" class="rec-copy" data-id="${escapeHtml(String(f.id))}" title="複製座標" aria-label="複製 ${escapeHtml(f.name)} 的座標">📋</button>`
         : `<span class="rec-copy-ph"></span>`;
-      return `<div class="sg-row ${tier}">
+      return `<div class="sg-row ${st.tier}">
         <span class="sg-rank">${i + 1}</span>
-        <div class="sg-name">${escapeHtml(f.name)}<small>${escapeHtml(f.region || '其他')}${f.flowerType ? ' · 🌼 ' + escapeHtml(f.flowerType) : ''}${f.watch ? '<span class="sg-tag">📌 易被偷田</span>' : ''}</small></div>
-        <div class="sg-status">${main}<small>${sub}</small></div>
+        <div class="sg-name">${escapeHtml(f.name)}<small>${escapeHtml(f.region || '其他')}${f.flowerType ? ' · 🌼 ' + escapeHtml(f.flowerType) : ''}${f.watch ? '<span class="sg-tag">📌 重點田・1～2 天種一次</span>' : ''}</small></div>
+        <div class="sg-status">${st.main}<small>${st.sub}</small></div>
         ${copyBtn}
       </div>`;
     }).join('');
@@ -2181,7 +2163,8 @@
       : '';
 
     listEl.innerHTML = rows + more + `<div class="sg-note">
-      依「距離上次種植紀錄」排序，越久沒種越前面；超過 5 天沒種植就沒有花痕，容易被搶田。
+      依「下次該種的期限」排序：一般花田是上次種植後 5 天（超過就沒有花痕，容易被搶田），
+      📌 重點田盡量 1～2 天就種一次，所以會更早排到前面。
       ${countingN ? `另有 ${countingN} 個花田正在倒數中，剛種過所以不列入。` : ''}隱藏的花田不計入。
       ${activeRegion !== '全部' ? `（目前只顯示「${escapeHtml(activeRegion)}」）` : ''}
     </div>`;
@@ -2223,16 +2206,45 @@
   });
 
   // ---------- 重點田面板（管理員）：顯示重點註記的花田目前的倒數狀況和花痕剩餘 ----------
-  function trailInfo(f, now){
+  // 種植提醒狀態：一般花田以「5 天沒種就沒花痕」為期限；
+  // 重點註記（容易被偷田）的花田，目標是 1～2 天就要種一次，所以期限抓 2 天。
+  const PLANT_TARGET_MS = 2 * 24 * 60 * 60 * 1000;
+  function plantStatus(f, now){
+    const watch = !!f.watch;
     const last = lastPlantedAt(f);
-    if(!last) return { tier: 'none', text: '🆕 尚無種植紀錄', last: 0 };
-    const remain = last + NO_TRAIL_MS - now;
-    if(remain <= 0) return { tier: 'lost', text: '🔴 花痕已消失（超過 5 天沒種）', last: last };
-    const span = formatSpan(remain);
-    if(remain < 24 * 3600 * 1000) return { tier: 'urgent', text: `🟠 花痕剩 ${span}`, last: last };
-    if(remain < 48 * 3600 * 1000) return { tier: 'warn', text: `🟡 花痕剩 ${span}`, last: last };
-    return { tier: 'ok', text: `🟢 花痕剩 ${span}`, last: last };
+    if(!last){
+      return { tier: 'none', main: '🆕 尚無種植紀錄', sub: '建議先去種，建立紀錄', last: 0, deadline: 0, watch: watch };
+    }
+    const elapsed = now - last;
+    const remain5 = last + NO_TRAIL_MS - now;
+    const upTo = `上次 ${formatCheckedTime(last)}　已 ${formatSpan(elapsed)}`;
+    const deadline = last + (watch ? PLANT_TARGET_MS : NO_TRAIL_MS);
+    const base = { last: last, deadline: deadline, watch: watch };
+
+    if(remain5 <= 0){
+      return Object.assign({ tier: 'lost', main: '🔴 已超過 5 天，花痕消失', sub: upTo }, base);
+    }
+    if(watch){
+      const remain2 = last + PLANT_TARGET_MS - now;
+      const trail = `花痕剩 ${formatSpan(remain5)}`;
+      if(elapsed < 24 * 3600 * 1000){
+        return Object.assign({ tier: 'ok', main: `🟢 剛種過，2 天內再種（還有 ${formatSpan(remain2)}）`, sub: `${upTo}　${trail}` }, base);
+      }
+      if(remain2 > 0){
+        return Object.assign({ tier: 'warn', main: `🟡 該去種了，目標 2 天內（還有 ${formatSpan(remain2)}）`, sub: `${upTo}　${trail}` }, base);
+      }
+      return Object.assign({ tier: 'urgent', main: `🟠 已超過 2 天，${trail}`, sub: upTo }, base);
+    }
+    const span = formatSpan(remain5);
+    if(remain5 < 24 * 3600 * 1000) return Object.assign({ tier: 'urgent', main: `🟠 花痕剩 ${span}`, sub: upTo }, base);
+    if(remain5 < 48 * 3600 * 1000) return Object.assign({ tier: 'warn', main: `🟡 花痕剩 ${span}`, sub: upTo }, base);
+    return Object.assign({ tier: 'ok', main: `🟢 花痕剩 ${span}`, sub: upTo }, base);
   }
+  // 需要優先去種的：沒紀錄、花痕消失、快消失；重點田連「該去種了」也算
+  function needsAttention(st){
+    return ['none', 'lost', 'urgent'].includes(st.tier) || (st.watch && st.tier === 'warn');
+  }
+
   function countdownInfo(f, now){
     const phase = getFlowerPhase(f);
     if(phase === 'harvest'){
@@ -2253,10 +2265,10 @@
 
     const now = Date.now();
     const items = flowers.filter(f => f.watch && !f.hidden)
-      .map(f => ({ f: f, trail: trailInfo(f, now) }))
-      .sort((a, b) => (a.trail.last - b.trail.last) || String(a.f.name).localeCompare(String(b.f.name), 'zh-Hant', { numeric:true }));
+      .map(f => ({ f: f, trail: plantStatus(f, now) }))
+      .sort((a, b) => (a.trail.deadline - b.trail.deadline) || String(a.f.name).localeCompare(String(b.f.name), 'zh-Hant', { numeric:true }));
 
-    const urgentN = items.filter(it => ['lost', 'urgent', 'none'].includes(it.trail.tier)).length;
+    const urgentN = items.filter(it => needsAttention(it.trail)).length;
     document.getElementById('wtCount').textContent = items.length;
     const badge = document.getElementById('fabWatchBadge');
     badge.textContent = urgentN;
@@ -2274,11 +2286,11 @@
       return `<div class="wt-row ${trail.tier}" data-wt="${escapeHtml(String(f.id))}">
         <div class="wt-name">${escapeHtml(f.name)}<small>${escapeHtml(f.region || '其他')}${f.flowerType ? ' · 🌼 ' + escapeHtml(f.flowerType) : ''}</small></div>
         <div class="wt-line wt-cd">${countdownInfo(f, now)}</div>
-        <div class="wt-line wt-trail">${trail.text}</div>
-        <div class="wt-last">${trail.last ? '上次種植紀錄 ' + formatCheckedTime(trail.last) : '建議先去種，建立紀錄'}</div>
+        <div class="wt-line wt-trail">${trail.main}</div>
+        <div class="wt-last">${trail.sub}</div>
         ${copyBtn}
       </div>`;
-    }).join('') + '<div class="sg-note">花痕＝距離上次種植紀錄 5 天內；超過 5 天沒種就沒有花痕，容易被偷田。隱藏的花田不列入。</div>';
+    }).join('') + '<div class="sg-note">重點田盡量 1～2 天就種一次；超過 5 天沒種就沒有花痕，更容易被偷田。花痕＝距離上次種植紀錄 5 天內。隱藏的花田不列入。</div>';
   }
 
   // 面板開著時每秒更新倒數與花痕的文字（不重畫整個清單）
@@ -2289,8 +2301,9 @@
       const f = flowers.find(x => x.id === row.dataset.wt);
       if(!f) return;
       row.querySelector('.wt-cd').textContent = countdownInfo(f, now);
-      const t = trailInfo(f, now);
-      row.querySelector('.wt-trail').textContent = t.text;
+      const t = plantStatus(f, now);
+      row.querySelector('.wt-trail').textContent = t.main;
+      row.querySelector('.wt-last').textContent = t.sub;
       row.className = 'wt-row ' + t.tier;
     });
   }
@@ -2848,7 +2861,7 @@
       const watchRowHtml = `
         <div class="flag-row watch-row">
           <button type="button" class="watch-btn ${f.watch ? 'on' : ''}" data-id="${f.id}">${f.watch ? '📌 已重點註記' : '📌 重點註記'}</button>
-          <span class="watch-tip">標記容易被偷田的花田，記得多去種田</span>
+          <span class="watch-tip">標記容易被偷田的花田，盡量 1～2 天就種一次</span>
         </div>`;
 
       const controlsHtml = isAdmin
@@ -2898,7 +2911,7 @@
         : '';
 
       const watchBannerHtml = isAdmin
-        ? `<div class="watch-banner ${f.watch ? 'show' : ''}" data-watch-banner="${f.id}">📌 重點註記：這個田容易被偷田，記得多去種田！</div>`
+        ? `<div class="watch-banner ${f.watch ? 'show' : ''}" data-watch-banner="${f.id}">📌 重點註記：這個田容易被偷田，盡量 1～2 天就種一次！</div>`
         : '';
 
       card.innerHTML = `
