@@ -713,6 +713,7 @@
   .rec-copy:hover{ background:#FFF3C4; }
   .rec-copy:active{ transform:translateY(1px) scale(.94); }
   .rec-copy.copied{ background:var(--leaf); }
+  .rec-helpers{ display:block; font-weight:500; font-size:11.5px; color:#6B4A9A; margin-top:2px; }
   .rec-flower.empty{ opacity:.5; font-weight:500; }
   .rec-time{ text-align:right; font-family:"Baloo 2",monospace; font-size:15px; white-space:nowrap; }
   .rec-time small{ display:block; font-family:"Zen Maru Gothic",sans-serif; font-size:11.5px; font-weight:500; opacity:.8; }
@@ -1014,7 +1015,8 @@
     border-radius:999px; padding:2px 9px;
   }
   .watch-chip:not(.show){ display:none; }
-  .sg-tag{ display:inline-block; margin-left:6px; font-size:11px; font-weight:800; color:#9A4F00; background:#FFE8CC; border-radius:999px; padding:0 7px; }
+  .sg-tag{ display:inline-block; font-size:11.5px; font-weight:800; color:#9A4F00; background:#FFE8CC; border-radius:999px; padding:1px 9px; }
+  .sg-tag-line{ margin-bottom:3px; }
   .helper-label{ flex:0 0 100%; font-size:12.5px; font-weight:800; color:#6B4A9A; }  /* 標題獨占一行，勾選框在下一行 */
   .hidden-section .grid{
     margin: 0;
@@ -1496,6 +1498,7 @@
           startedAt: r.startedAt ? Number(r.startedAt) : null,
           cooldownUntil: r.cooldownUntil ? Number(r.cooldownUntil) : null,
           cancelled: !!r.cancelled,
+          helpers: parseHelpers(r.helpers),
         }));
         setUpdateTime();
       }
@@ -1635,7 +1638,8 @@
     // 重新開始時，同一花田上一筆如果還沒結束，視為被取代
     records.forEach(r => { if(r.id === f.id && r.cooldownUntil > now){ r.cooldownUntil = now; r.cancelled = true; } });
     const rec = { id: f.id, name: f.name, region: f.region, flowerType: f.flowerType || '',
-                  startedAt: f.cooldownStart, cooldownUntil: f.cooldownUntil, cancelled: false };
+                  startedAt: f.cooldownStart, cooldownUntil: f.cooldownUntil, cancelled: false,
+                  helpers: [...(f.helpers || [])] };
     records.unshift(rec);
     records = records.slice(0, REC_EXPANDED_COUNT);
     dataVersion++;
@@ -1672,9 +1676,15 @@
     const f = flowers.find(x => x.id === id);
     if(!f) return;
     const nowTs = Date.now();
+    const startBefore = f.cooldownStart;
     f.cooldownUntil = null;
     f.cooldownStart = null;
     f.flowerType = ''; // 清除倒數時一併清空花種
+    // 這次倒數的協助種田者定格在種植紀錄上，再取消花田上的勾選
+    const recForThis = records.find(r => r.id === id && startBefore && r.startedAt === startBefore)
+      || records.filter(r => r.id === id).sort((a, b) => (b.startedAt || 0) - (a.startedAt || 0))[0];
+    if(recForThis) recForThis.helpers = [...(f.helpers || [])];
+    f.helpers = [];
     // 種植紀錄保留；倒數還沒跑完就被清掉的，標示為已取消
     records.forEach(r => { if(r.id === id && r.cooldownUntil > nowTs){ r.cooldownUntil = nowTs; r.cancelled = true; } });
     dataVersion++;
@@ -1746,6 +1756,11 @@
     if(checked) set.add(name); else set.delete(name);
     f.helpers = HELPERS.filter(n => set.has(n));
     const helpersParam = f.helpers.join(',');
+    // 這個花田正在倒數的話，同一筆種植紀錄的協助種田者也跟著更新（只重畫下面的紀錄清單，不動卡片）
+    if(f.cooldownStart){
+      const rec = records.find(r => r.id === id && r.startedAt === f.cooldownStart);
+      if(rec){ rec.helpers = [...f.helpers]; renderRecords(); }
+    }
     dataVersion++;
     lastHelperEditAt = Date.now();
     if(!API_URL) return;
@@ -2141,8 +2156,8 @@
         : `<span class="rec-copy-ph"></span>`;
       return `<div class="sg-row ${st.tier}">
         <span class="sg-rank">${i + 1}</span>
-        <div class="sg-name">${escapeHtml(f.name)}<small>${escapeHtml(f.region || '其他')}${f.flowerType ? ' · 🌼 ' + escapeHtml(f.flowerType) : ''}${f.watch ? '<span class="sg-tag">📌 重點田・1～2 天種一次</span>' : ''}</small></div>
-        <div class="sg-status">${st.main}<small>${st.sub}</small></div>
+        <div class="sg-name">${escapeHtml(f.name)}<small>${escapeHtml(f.region || '其他')}${f.flowerType ? ' · 🌼 ' + escapeHtml(f.flowerType) : ''}</small></div>
+        <div class="sg-status">${f.watch ? '<div class="sg-tag-line"><span class="sg-tag">📌 易被偷田！</span></div>' : ''}${st.main}<small>${st.sub}</small></div>
         ${copyBtn}
       </div>`;
     }).join('');
@@ -2389,7 +2404,7 @@
       }
       return `<div class="${cls}">
         <div class="rec-name">${escapeHtml(r.name)}<small>${escapeHtml(r.region || '')}</small></div>
-        <div class="rec-flower ${r.flowerType ? '' : 'empty'}">🌼 ${r.flowerType ? escapeHtml(r.flowerType) : '未設定花種'}</div>
+        <div class="rec-flower ${r.flowerType ? '' : 'empty'}">🌼 ${r.flowerType ? escapeHtml(r.flowerType) : '未設定花種'}${(r.helpers && r.helpers.length) ? `<small class="rec-helpers">🤝 w/${r.helpers.map(escapeHtml).join('&amp;')}</small>` : ''}</div>
         ${timeHtml}
         ${copyHtml}
       </div>`;
