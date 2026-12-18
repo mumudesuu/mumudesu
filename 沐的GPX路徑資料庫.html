@@ -18,6 +18,10 @@ button.red{background:var(--red)}
 button:disabled{opacity:.5}
 input{font:inherit;background:#0c1713;border:1px solid var(--line);color:var(--txt);border-radius:8px;padding:8px;width:100%}
 .hide{display:none!important}
+select{font:inherit;background:#0c1713;border:1px solid var(--line);color:var(--txt);border-radius:8px;padding:7px}
+.chips{display:flex;gap:6px;flex-wrap:wrap;padding:0 8px 8px}
+.chip{padding:4px 10px;border-radius:14px;border:1px solid var(--line);background:transparent;color:var(--txt);font-size:13px}
+.chip.on{background:var(--ac2);border-color:var(--ac2)}
 .badge{display:inline-block;min-width:18px;height:18px;line-height:18px;padding:0 5px;margin-left:6px;border-radius:9px;background:var(--red);color:#fff;font-size:12px;text-align:center}
 h4.sec{margin:14px 0 4px;color:var(--sub);font-size:14px}
 .nb{display:flex;flex-direction:column;gap:10px;width:min(320px,90vw)}
@@ -83,6 +87,11 @@ section{flex:1;display:flex;flex-direction:column;min-width:0}
       <div class="pad"><input id="q" placeholder="搜尋路徑名稱…" oninput="renderList()"></div>
       <div class="pad admin hide"><button style="width:100%" onclick="document.getElementById('file').click()">＋ 上傳 GPX（可多選）</button>
         <input type="file" id="file" accept=".gpx,application/gpx+xml,text/xml" multiple class="hide" onchange="upload(this.files)"></div>
+      <div id="chips" class="chips"></div>
+      <div class="pad row admin hide" style="padding-top:0">
+        <button class="ghost" onclick="moveSel()">移到分類</button>
+        <button class="ghost" onclick="manageCats()">管理分類</button>
+      </div>
       <div class="pad row" style="padding-top:0">
         <button class="ghost" onclick="selAll()">全選</button>
         <button class="ghost" onclick="selNone()">清除</button>
@@ -107,6 +116,7 @@ section{flex:1;display:flex;flex-direction:column;min-width:0}
           <button class="ghost" onclick="exportGpx(true)">匯出偏移 GPX</button>
         </div>
         <div class="row admin hide">
+          <label>分類<select id="catSel" onchange="assignCur(this.value)"></select></label>
           <button class="ghost" onclick="renameRoute()">改名</button>
           <button class="red" onclick="delRoute()">刪除此路徑</button>
         </div>
@@ -128,6 +138,7 @@ const SESSION_DAYS = 10;
 /* ====== 狀態 ====== */
 let S = JSON.parse(localStorage.getItem('gpxSess') || 'null'); // {token, exp, email, role}
 const sel = new Set();
+let cats = [], curCat = '__all__';
 let routes = [], cur = null, pts = [], map, layer, offLayer;
 
 const $ = id => document.getElementById(id);
@@ -209,18 +220,58 @@ function initMap(){
 async function loadList(){
   const r=await call('list');
   if(!r.ok){if(r.error==='auth'||r.error==='not_approved'||r.error==='blocked')return logout();toast(r.error);return}
-  routes=r.routes; [...sel].forEach(i=>{if(!routes.some(x=>x.id===i))sel.delete(i)}); renderList();
+  routes=r.routes; cats=r.cats||[];
+  [...sel].forEach(i=>{if(!routes.some(x=>x.id===i))sel.delete(i)});
+  if(curCat!=='__all__'&&curCat!=='__none__'&&cats.indexOf(curCat)<0)curCat='__all__';
+  if(cur){const m=routes.find(x=>x.id===cur.id);if(m){cur.cat=m.cat;cur.name=m.name}}
+  renderCats(); renderList(); fillCatSel();
 }
 function visible(){
   const k=$('q').value.trim().toLowerCase();
-  return routes.filter(x=>!k||String(x.name).toLowerCase().includes(k));
+  return routes.filter(x=>(!k||String(x.name).toLowerCase().includes(k))&&(curCat==='__all__'||(curCat==='__none__'?!x.cat:x.cat===curCat)));
 }
 function renderList(){
   $('list').innerHTML=visible().map(x=>
-    `<div class="item ${cur&&cur.id===x.id?'on':''}" onclick="pick('${x.id}')"><input type="checkbox" ${sel.has(x.id)?'checked':''} onclick="tog('${x.id}',event)"><div class="tx"><b>${esc(x.name)}</b><small>${x.n} 點</small></div></div>`).join('')
+    `<div class="item ${cur&&cur.id===x.id?'on':''}" onclick="pick('${x.id}')"><input type="checkbox" ${sel.has(x.id)?'checked':''} onclick="tog('${x.id}',event)"><div class="tx"><b>${esc(x.name)}</b><small>${x.n} 點${x.cat?' · '+esc(x.cat):''}</small></div></div>`).join('')
     || '<div class="pad" style="color:var(--sub)">沒有路徑</div>';
   updSel();
 }
+function renderCats(){
+  if(!cats.length){curCat='__all__';$('chips').innerHTML='';return}
+  const cnt=c=>routes.filter(x=>c==='__all__'?1:c==='__none__'?!x.cat:x.cat===c).length;
+  const items=[['__all__','全部'],...cats.map(c=>[c,c]),['__none__','未分類']];
+  $('chips').innerHTML=items.map(([k,l])=>`<button class="chip ${curCat===k?'on':''}" data-k="${esc(k)}" onclick="pickCat(this.dataset.k)">${esc(l)} ${cnt(k)}</button>`).join('');
+}
+function pickCat(k){curCat=k;renderCats();renderList()}
+function fillCatSel(){
+  const s=$('catSel'); if(!s)return;
+  s.innerHTML='<option value="">未分類</option>'+cats.map(c=>`<option ${cur&&cur.cat===c?'selected':''}>${esc(c)}</option>`).join('');
+}
+async function assignCur(v){
+  if(!cur)return toast('請先選擇路徑');
+  const r=await call('setCat',{ids:[cur.id],cat:v}); if(!r.ok)return toast(r.error);
+  cur.cat=v; const m=routes.find(x=>x.id===cur.id); if(m)m.cat=v;
+  renderCats(); renderList(); toast('已設定分類');
+}
+function moveSel(){
+  if(!sel.size)return toast('請先勾選路徑');
+  $('mbody').innerHTML='<h3 style="margin-top:0">移到哪個分類？（'+sel.size+' 條）</h3><div class="row">'+
+    ['',...cats].map(c=>`<button class="ghost" data-c="${esc(c)}" onclick="doMove(this.dataset.c)">${c?esc(c):'未分類'}</button>`).join('')+'</div>';
+  $('modal').classList.remove('hide');
+}
+async function doMove(c){
+  const r=await call('setCat',{ids:[...sel],cat:c}); if(!r.ok)return toast(r.error);
+  $('modal').classList.add('hide'); toast('已移動'); loadList();
+}
+function manageCats(){
+  $('mbody').innerHTML='<h3 style="margin-top:0">管理分類</h3>'+
+    (cats.map(c=>`<div class="urow"><span>${esc(c)}</span><button class="ghost" data-c="${esc(c)}" onclick="renCat(this.dataset.c)">改名</button><button class="red" data-c="${esc(c)}" onclick="delCat(this.dataset.c)">刪除</button></div>`).join('')||'<div style="color:var(--sub)">尚無分類</div>')+
+    '<div class="row" style="margin-top:12px"><input id="newCat" maxlength="20" placeholder="新分類名稱" style="flex:1;width:auto"><button onclick="addCat()">新增</button></div>';
+  $('modal').classList.remove('hide');
+}
+async function addCat(){const n=$('newCat').value.trim();if(!n)return;const r=await call('addCat',{name:n});if(!r.ok)return toast(r.error);await loadList();manageCats()}
+async function renCat(o){const n=prompt('新名稱',o);if(!n||!n.trim()||n.trim()===o)return;const r=await call('renameCat',{old:o,name:n});if(!r.ok)return toast(r.error);if(curCat===o)curCat=n.trim();await loadList();manageCats()}
+async function delCat(c){if(!confirm('刪除分類「'+c+'」？其中的路徑會變成未分類（路徑不會被刪除）'))return;const r=await call('delCat',{name:c});if(!r.ok)return toast(r.error);if(curCat===c)curCat='__all__';await loadList();manageCats()}
 function tog(id,ev){ev.stopPropagation();sel.has(id)?sel.delete(id):sel.add(id);updSel()}
 function selAll(){visible().forEach(x=>sel.add(x.id));renderList()}
 function selNone(){sel.clear();renderList()}
@@ -256,7 +307,7 @@ async function batchDl(){
   toast(fail?('完成，'+fail+' 個失敗'):'已下載 '+(total)+' 個路徑');
 }
 async function pick(id){
-  cur=routes.find(x=>x.id===id); renderList(); $('title').textContent='載入中…';
+  cur=routes.find(x=>x.id===id); renderList(); fillCatSel(); $('title').textContent='載入中…';
   const r=await call('get',{id}); if(!r.ok)return toast(r.error);
   cur.gpx=r.gpx; pts=parseGpx(r.gpx);
   $('title').textContent=cur.name+'（'+pts.length+' 點）';
@@ -324,7 +375,7 @@ function exportGpx(off){
 async function upload(files){
   for(const f of files){
     const gpx=await f.text(), name=f.name.replace(/\.gpx$/i,'');
-    const r=await call('upload',{name,gpx});
+    const r=await call('upload',{name,gpx,cat:(curCat!=='__all__'&&curCat!=='__none__')?curCat:''});
     toast(r.ok?'已上傳 '+name:'失敗：'+r.error);
   }
   $('file').value=''; loadList();
