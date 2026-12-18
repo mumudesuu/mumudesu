@@ -56,7 +56,25 @@ section{flex:1;display:flex;flex-direction:column;min-width:0}
 #modal>div{background:var(--card);border-radius:12px;padding:16px;width:min(520px,92vw);max-height:80vh;overflow:auto}
 .urow{display:flex;gap:6px;align-items:center;padding:6px 0;border-bottom:1px solid var(--line)}
 .urow span{flex:1;word-break:break-all}
-@media(max-width:760px){main{flex-direction:column}aside{width:100%;height:36%;border-right:0;border-bottom:1px solid var(--line)}}
+#tabs{display:none;border-top:1px solid var(--line);background:var(--card);padding-bottom:env(safe-area-inset-bottom)}
+#tabs button{flex:1;border-radius:0;background:transparent;color:var(--sub);padding:12px}
+#tabs button.on{color:var(--ac);font-weight:700;box-shadow:inset 0 2px 0 var(--ac)}
+@media(max-width:760px){
+  header{flex-wrap:wrap;gap:6px;padding:8px 10px}
+  header h1{font-size:15px;flex:1 1 90px;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  header small{display:none}
+  header button,header a.back{white-space:nowrap;padding:6px 10px;font-size:13px}
+  main{flex-direction:column}
+  aside{width:100%;border-right:0;flex:1}
+  section{flex:1;min-height:0}
+  main.show-map aside{display:none}
+  main:not(.show-map) section{display:none}
+  #map{min-height:180px}
+  #panel{max-height:50vh;overflow:auto;padding:8px 10px}
+  #panel button{padding:7px 10px;font-size:14px}
+  .row input{width:80px}
+  #tabs{display:flex}
+}
 </style>
 </head>
 <body>
@@ -86,7 +104,7 @@ section{flex:1;display:flex;flex-direction:column;min-width:0}
     <aside>
       <div class="pad"><input id="q" placeholder="搜尋路徑名稱…" oninput="renderList()"></div>
       <div class="pad admin hide"><button style="width:100%" onclick="document.getElementById('file').click()">＋ 上傳 GPX（可多選）</button>
-        <input type="file" id="file" accept=".gpx,application/gpx+xml,text/xml" multiple class="hide" onchange="upload(this.files)"></div>
+        <input type="file" id="file" multiple class="hide" onchange="upload(this.files)"></div>
       <div id="chips" class="chips"></div>
       <div class="pad row admin hide" style="padding-top:0">
         <button class="ghost" onclick="moveSel()">移到分類</button>
@@ -102,7 +120,7 @@ section{flex:1;display:flex;flex-direction:column;min-width:0}
     <section>
       <div id="map"></div>
       <div id="panel">
-        <div id="title" style="font-weight:700">請從左側選擇路徑</div>
+        <div id="title" style="font-weight:700">請先選擇路徑</div>
         <div class="row">
           <button onclick="copyCenter()">複製中心點</button>
           <button onclick="copyPath()">複製完整路徑</button>
@@ -123,6 +141,7 @@ section{flex:1;display:flex;flex-direction:column;min-width:0}
       </div>
     </section>
   </main>
+  <nav id="tabs"><button id="tabL" class="on" onclick="setView('list')">📂 路徑列表</button><button id="tabM" onclick="setView('map')">🗺️ 地圖與操作</button></nav>
 </div>
 
 <div id="modal" class="hide" onclick="if(event.target===this)this.classList.add('hide')"><div id="mbody"></div></div>
@@ -139,6 +158,7 @@ const SESSION_DAYS = 10;
 let S = JSON.parse(localStorage.getItem('gpxSess') || 'null'); // {token, exp, email, role}
 const sel = new Set();
 let cats = [], curCat = '__all__';
+let bnds = null;
 let routes = [], cur = null, pts = [], map, layer, offLayer;
 
 const $ = id => document.getElementById(id);
@@ -233,8 +253,14 @@ function visible(){
 function renderList(){
   $('list').innerHTML=visible().map(x=>
     `<div class="item ${cur&&cur.id===x.id?'on':''}" onclick="pick('${x.id}')"><input type="checkbox" ${sel.has(x.id)?'checked':''} onclick="tog('${x.id}',event)"><div class="tx"><b>${esc(x.name)}</b><small>${x.n} 點${x.cat?' · '+esc(x.cat):''}</small></div></div>`).join('')
-    || '<div class="pad" style="color:var(--sub)">沒有路徑</div>';
+    || '<div class="pad" style="color:var(--sub)">'+(routes.length?'沒有符合的路徑':'目前還沒有路徑'+(S&&S.role==='admin'?'，請按上方「＋ 上傳 GPX」上傳':''))+'</div>';
   updSel();
+}
+function isMobile(){return matchMedia('(max-width:760px)').matches}
+function setView(v){
+  document.querySelector('main').classList.toggle('show-map',v==='map');
+  $('tabL').classList.toggle('on',v!=='map'); $('tabM').classList.toggle('on',v==='map');
+  if(v==='map'&&map)setTimeout(()=>{map.invalidateSize();if(bnds&&pts.length)map.fitBounds(bnds,{padding:[30,30]})},60);
 }
 function renderCats(){
   if(!cats.length){curCat='__all__';$('chips').innerHTML='';return}
@@ -307,6 +333,7 @@ async function batchDl(){
   toast(fail?('完成，'+fail+' 個失敗'):'已下載 '+(total)+' 個路徑');
 }
 async function pick(id){
+  if(isMobile())setView('map');
   cur=routes.find(x=>x.id===id); renderList(); fillCatSel(); $('title').textContent='載入中…';
   const r=await call('get',{id}); if(!r.ok)return toast(r.error);
   cur.gpx=r.gpx; pts=parseGpx(r.gpx);
@@ -338,7 +365,7 @@ function draw(){
   L.circleMarker(pts[0],{radius:6,color:'#fff',fillColor:'#3b82f6',fillOpacity:1}).addTo(layer);
   L.circleMarker(pts[pts.length-1],{radius:6,color:'#fff',fillColor:'#e5604f',fillOpacity:1}).addTo(layer);
   L.circleMarker(center(pts),{radius:5,color:'#fff',fillColor:'#facc15',fillOpacity:1}).addTo(layer);
-  map.fitBounds(line.getBounds(),{padding:[30,30]});
+  bnds=line.getBounds(); map.fitBounds(bnds,{padding:[30,30]});
   drawOffset();
 }
 function drawOffset(){
@@ -384,7 +411,7 @@ async function delRoute(){
   if(!cur||!confirm('確定刪除「'+cur.name+'」？'))return;
   const r=await call('delete',{id:cur.id}); if(!r.ok)return toast(r.error);
   sel.delete(cur.id);cur=null;pts=[];if(layer)map.removeLayer(layer);if(offLayer)map.removeLayer(offLayer);
-  $('title').textContent='請從左側選擇路徑'; loadList();
+  $('title').textContent='請先選擇路徑'; loadList();
 }
 async function renameRoute(){
   if(!cur)return; const n=prompt('新名稱',cur.name); if(!n)return;
