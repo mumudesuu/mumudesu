@@ -2404,7 +2404,7 @@
       }
       return `<div class="${cls}">
         <div class="rec-name">${escapeHtml(r.name)}<small>${escapeHtml(r.region || '')}</small></div>
-        <div class="rec-flower ${r.flowerType ? '' : 'empty'}">🌼 ${r.flowerType ? escapeHtml(r.flowerType) : '未設定花種'}${(r.helpers && r.helpers.length) ? `<small class="rec-helpers">🤝 w/${r.helpers.map(escapeHtml).join('&amp;')}</small>` : ''}</div>
+        <div class="rec-flower ${r.flowerType ? '' : 'empty'}">🌼 ${r.flowerType ? escapeHtml(r.flowerType) : '未設定花種'}${(r.helpers && r.helpers.length) ? `<small class="rec-helpers">🧘🏽‍♀️ 一起靜禪：${r.helpers.map(escapeHtml).join('、')}</small>` : ''}</div>
         ${timeHtml}
         ${copyHtml}
       </div>`;
@@ -2894,7 +2894,7 @@
 
       const flagRowHtml = isAdmin ? `
         <div class="flag-row">
-          <span class="helper-label">🤝 協助種田的人</span>
+          <span class="helper-label">協助靜禪的人🧘🏽‍♀️</span>
           ${HELPERS.map(n => `
           <label class="flag-check">
             <input type="checkbox" class="helper-check" data-id="${f.id}" data-helper="${n}" ${(f.helpers || []).includes(n) ? 'checked' : ''} />
