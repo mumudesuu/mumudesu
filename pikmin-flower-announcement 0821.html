@@ -550,6 +550,30 @@
   .cal-item:first-of-type{ border-top:none; }
   .cal-empty{ color:#A6947A; }
 
+  /* ---------- 登入與動作紀錄（站長） ---------- */
+  .admin-pill #logBtn, .admin-pill.is-admin #logBtn{ background:#7A5BB5; }
+  .log-modal{ max-width:640px; }
+  .log-note{ font-size:11.5px; color:#7C9686; margin:0 4px 8px; line-height:1.5; }
+  .log-filters{ display:flex; gap:6px; margin-bottom:8px; }
+  .log-chip{
+    border:none; cursor:pointer; border-radius:999px; padding:5px 14px;
+    font-family:"Zen Maru Gothic",sans-serif; font-weight:700; font-size:13px;
+    background:var(--white); color:var(--leaf-deep); box-shadow:0 2px 0 rgba(39,97,72,0.18);
+  }
+  .log-chip.active{ background:var(--leaf); color:#fff; box-shadow:0 2px 0 var(--leaf-deep); }
+  .log-list{ display:flex; flex-direction:column; gap:6px; max-height:56vh; overflow-y:auto; }
+  .log-row{ background:var(--white); border-radius:12px; padding:8px 12px; font-size:13px; line-height:1.5; border-left:5px solid #BFD8C8; }
+  .log-row.cat-login{ border-left-color:#7A5BB5; }
+  .log-row.cat-action{ border-left-color:#F2994A; }
+  .log-row.bad{ border-left-color:#E5584F; background:#FFF3F1; }
+  .log-top{ display:flex; justify-content:space-between; gap:8px; flex-wrap:wrap; font-size:11.5px; color:#7C9686; }
+  .log-main{ font-weight:700; }
+  .log-badge{ display:inline-block; font-size:11px; font-weight:800; border-radius:999px; padding:0 8px; margin:0 4px; background:#EFEBE0; color:#7C6F55; }
+  .log-row.cat-login .log-badge{ background:#E9E2F6; color:#5A3F94; }
+  .log-row.cat-action .log-badge{ background:#FFE8CC; color:#9A4F00; }
+  .log-detail{ font-size:12.5px; color:#5B6B60; word-break:break-all; }
+  .log-device{ font-size:11px; color:#9AA89F; }
+
   /* ---------- 開花機率統計表 ---------- */
   .odds-modal{ max-width:640px; }
   .odds-search{
@@ -1111,12 +1135,38 @@
     <div class="admin-pill" id="adminPill">
       <span id="adminStatusText">🔒 訪客模式</span>
       <div id="googleSignInBtn"></div>
+      <button id="logBtn" type="button" style="display:none;">📜 紀錄</button>
       <button id="logoutBtn" type="button" style="display:none;">登出</button>
     </div>
     <div id="backendHint" class="backend-hint"></div>
   </header>
 
   <div id="modalRoot"></div>
+
+  <div class="cal-overlay" id="logOverlay">
+    <div class="cal-modal log-modal" role="dialog" aria-label="登入與動作紀錄">
+      <div class="cal-head">
+        <span class="cal-title">📜 登入與動作紀錄</span>
+        <div class="cal-nav">
+          <button type="button" id="logRefresh">🔄</button>
+          <button type="button" class="cal-close" id="logClose">關閉</button>
+        </div>
+      </div>
+      <div class="log-note">只有站長看得到；其他已核准的管理員和訪客都看不到。顯示最近 500 筆，新的在上面。</div>
+      <div class="log-filters" id="logFilters">
+        <button type="button" class="log-chip active" data-cat="全部">全部</button>
+        <button type="button" class="log-chip" data-cat="登入">登入</button>
+        <button type="button" class="log-chip" data-cat="動作">動作</button>
+      </div>
+      <div class="odds-search" id="logSearchBox">
+        <span aria-hidden="true">🔍</span>
+        <input type="search" id="logSearch" placeholder="搜尋人名、花田、動作內容" autocomplete="off" />
+        <button type="button" class="odds-clear" id="logClear" aria-label="清除搜尋">✕</button>
+      </div>
+      <div class="odds-count" id="logCount"></div>
+      <div class="log-list" id="logList"></div>
+    </div>
+  </div>
 
   <div class="cal-overlay" id="oddsOverlay">
     <div class="cal-modal odds-modal" role="dialog" aria-label="開花機率統計表">
@@ -1845,6 +1895,7 @@
   const adminPill = document.getElementById('adminPill');
   const adminStatusText = document.getElementById('adminStatusText');
   const logoutBtn = document.getElementById('logoutBtn');
+  const logBtn = document.getElementById('logBtn');
   const googleBtnContainer = document.getElementById('googleSignInBtn');
 
   function refreshAdminPill(){
@@ -1854,11 +1905,13 @@
       adminStatusText.textContent = `🔓 ${roleLabel}（${adminName || adminEmail || ''}）`;
       googleBtnContainer.style.display = 'none';
       logoutBtn.style.display = 'inline-flex';
+      logBtn.style.display = isOwner ? 'inline-flex' : 'none'; // 紀錄只有站長看得到
     } else {
       adminPill.classList.remove('is-admin');
       adminStatusText.textContent = '🔒 訪客模式';
       googleBtnContainer.style.display = '';
       logoutBtn.style.display = 'none';
+      logBtn.style.display = 'none';
     }
   }
 
@@ -1878,6 +1931,13 @@
   // ---------- 記住登入：這台裝置 10 天內免再用 Google 驗證 ----------
   // 後端核發 10 天的登入憑證，存在這台裝置的瀏覽器（localStorage）；
   // 到期、被移出管理員名單、或按登出，就會被清掉，下次要重新用 Google 登入。
+  // 登入紀錄用：簡單標示是哪種裝置（例如「iPhone · Safari」），不含任何個人資料
+  function deviceLabel(){
+    const ua = navigator.userAgent || '';
+    const os = /iPhone|iPad|iPod/.test(ua) ? 'iOS' : /Android/.test(ua) ? 'Android' : /Windows/.test(ua) ? 'Windows' : /Mac OS X|Macintosh/.test(ua) ? 'Mac' : /Linux/.test(ua) ? 'Linux' : '未知系統';
+    const br = /Edg\//.test(ua) ? 'Edge' : /OPR\/|Opera/.test(ua) ? 'Opera' : /Firefox\//.test(ua) ? 'Firefox' : /Chrome\/|CriOS/.test(ua) ? 'Chrome' : /Safari\//.test(ua) ? 'Safari' : '未知瀏覽器';
+    return `${os} · ${br}`;
+  }
   const SESSION_KEY = 'fo_admin_session_v1';
   function saveSession(token, exp){
     try{ localStorage.setItem(SESSION_KEY, JSON.stringify({ token: token, exp: exp })); } catch(err){}
@@ -1892,7 +1952,7 @@
     if(!saved || !saved.token) return;
     if(saved.exp && Number(saved.exp) < Date.now()){ clearSession(); return; }
     try{
-      const res = await fetch(`${API_URL}?action=login&idToken=${encodeURIComponent(saved.token)}`);
+      const res = await fetch(`${API_URL}?action=login&idToken=${encodeURIComponent(saved.token)}&device=${encodeURIComponent(deviceLabel())}`);
       const data = await res.json();
       if(data.ok){
         isAdmin = true;
@@ -1935,7 +1995,7 @@
     }
 
     try{
-      const res = await fetch(`${API_URL}?action=login&idToken=${encodeURIComponent(token)}`);
+      const res = await fetch(`${API_URL}?action=login&idToken=${encodeURIComponent(token)}&device=${encodeURIComponent(deviceLabel())}`);
       const data = await res.json();
       if(data.ok){
         isAdmin = true;
@@ -2066,6 +2126,7 @@
   }
 
   logoutBtn.addEventListener('click', async () => {
+    closeLogs();
     clearSession();
     isAdmin = false;
     isOwner = false;
@@ -2707,6 +2768,99 @@
     const col = Number(th.dataset.col);
     oddsSortCol = (oddsSortCol === col) ? null : col;
     renderOdds();
+  });
+
+  // ---------- 登入與動作紀錄（只有站長看得到，後端也只會回傳給站長） ----------
+  let logsData = [];
+  let logCat = '全部';
+  const LOG_ROLE_LABEL = { owner: '站長', member: '已認證', '申請者': '申請者', '訪客': '訪客' };
+
+  function fmtLogTime(ts){
+    const d = new Date(Number(ts));
+    if(isNaN(d)) return '';
+    const p = n => String(n).padStart(2, '0');
+    return `${d.getFullYear()}/${p(d.getMonth() + 1)}/${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`;
+  }
+
+  function renderLogs(){
+    const listEl = document.getElementById('logList');
+    const tokens = document.getElementById('logSearch').value.trim().toLowerCase().split(/\s+/).filter(Boolean);
+    const rows = logsData.filter(l => {
+      if(logCat !== '全部' && l.category !== logCat) return false;
+      if(!tokens.length) return true;
+      const hay = [l.name, l.email, l.type, l.fieldName, l.fieldId, l.detail, l.device].join(' ').toLowerCase();
+      return tokens.every(t => hay.includes(t));
+    });
+    document.getElementById('logCount').textContent = `共 ${rows.length} 筆`;
+    if(!rows.length){
+      listEl.innerHTML = '<div class="rec-empty">沒有符合的紀錄</div>';
+      return;
+    }
+    listEl.innerHTML = rows.map(l => {
+      const bad = String(l.type || '').includes('失敗');
+      const who = escapeHtml(l.name || l.email || '');
+      const role = LOG_ROLE_LABEL[l.role] || l.role || '';
+      const target = l.fieldName ? `　📍 ${escapeHtml(l.fieldName)}` : (l.fieldId ? `　📍 ${escapeHtml(String(l.fieldId))}` : '');
+      return `<div class="log-row ${l.category === '登入' ? 'cat-login' : 'cat-action'} ${bad ? 'bad' : ''}">
+        <div class="log-top"><span>${fmtLogTime(l.time)}</span><span>${escapeHtml(l.email || '')}</span></div>
+        <div class="log-main">${who}<span class="log-badge">${escapeHtml(role)}</span><span class="log-badge">${escapeHtml(l.type || '')}</span>${target}</div>
+        ${l.detail ? `<div class="log-detail">${escapeHtml(l.detail)}</div>` : ''}
+        ${l.device ? `<div class="log-device">🖥 ${escapeHtml(l.device)}</div>` : ''}
+      </div>`;
+    }).join('');
+  }
+
+  async function loadLogs(){
+    const listEl = document.getElementById('logList');
+    listEl.innerHTML = '<div class="rec-empty">讀取中…</div>';
+    try{
+      const res = await fetch(`${API_URL}?action=logs&idToken=${encodeURIComponent(idToken)}`);
+      const data = await res.json();
+      if(!data.ok){
+        listEl.innerHTML = `<div class="rec-empty">${escapeHtml(data.error || '讀取失敗')}</div>`;
+        return;
+      }
+      logsData = data.logs || [];
+      renderLogs();
+    } catch(err){
+      listEl.innerHTML = '<div class="rec-empty">連線失敗，請檢查網路後再按 🔄</div>';
+    }
+  }
+
+  function openLogs(){
+    if(!isOwner) return;   // 前端只是不顯示按鈕；真正擋住其他人的是後端（只回傳給站長）
+    document.getElementById('logOverlay').classList.add('open');
+    loadLogs();
+  }
+  function closeLogs(){
+    document.getElementById('logOverlay').classList.remove('open');
+    logsData = [];          // 關掉就清空，不把紀錄留在頁面上
+    document.getElementById('logList').innerHTML = '';
+  }
+  document.getElementById('logBtn').addEventListener('click', openLogs);
+  document.getElementById('logClose').addEventListener('click', closeLogs);
+  document.getElementById('logRefresh').addEventListener('click', loadLogs);
+  document.getElementById('logOverlay').addEventListener('click', (e) => {
+    if(e.target.id === 'logOverlay') closeLogs();
+  });
+  document.addEventListener('keydown', (e) => { if(e.key === 'Escape') closeLogs(); });
+  document.getElementById('logFilters').addEventListener('click', (e) => {
+    const chip = e.target.closest ? e.target.closest('.log-chip') : null;
+    if(!chip) return;
+    logCat = chip.dataset.cat;
+    document.querySelectorAll('#logFilters .log-chip').forEach(c => c.classList.toggle('active', c === chip));
+    renderLogs();
+  });
+  document.getElementById('logSearch').addEventListener('input', (e) => {
+    document.getElementById('logSearchBox').classList.toggle('has-text', !!e.target.value);
+    renderLogs();
+  });
+  document.getElementById('logClear').addEventListener('click', () => {
+    const input = document.getElementById('logSearch');
+    input.value = '';
+    document.getElementById('logSearchBox').classList.remove('has-text');
+    renderLogs();
+    input.focus();
   });
 
   // 懸浮按鈕：一鍵跳到種植紀錄 / 回到最上面
