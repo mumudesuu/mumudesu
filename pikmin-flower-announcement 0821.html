@@ -573,6 +573,19 @@
   .log-row.cat-action .log-badge{ background:#FFE8CC; color:#9A4F00; }
   .log-detail{ font-size:12.5px; color:#5B6B60; word-break:break-all; }
   .log-device{ font-size:11px; color:#9AA89F; }
+  .log-people{ display:flex; flex-direction:column; gap:8px; max-height:56vh; overflow-y:auto; }
+  .log-person{ background:var(--white); border-radius:14px; padding:10px 12px; border-left:5px solid #7A5BB5; font-size:13px; line-height:1.6; }
+  .log-person.warn{ border-left-color:#E5584F; background:#FFF3F1; }
+  .log-person-top{ display:flex; flex-wrap:wrap; align-items:center; gap:4px 6px; }
+  .log-person-top b{ font-size:14.5px; }
+  .log-person-mail{ font-size:11.5px; color:#9AA89F; word-break:break-all; }
+  .log-person-line{ color:#5B6B60; }
+  .log-person-line .k{ color:#9AA89F; font-size:12px; }
+  .log-person .log-more{
+    margin-top:6px; border:none; cursor:pointer; border-radius:999px; padding:4px 12px;
+    font-family:inherit; font-weight:700; font-size:12px; background:#E9E2F6; color:#5A3F94;
+  }
+  .log-owner-line{ font-size:11.5px; color:#9AA89F; margin:8px 4px 0; }
 
   /* ---------- 開花機率統計表 ---------- */
   .odds-modal{ max-width:640px; }
@@ -1152,11 +1165,22 @@
           <button type="button" class="cal-close" id="logClose">關閉</button>
         </div>
       </div>
-      <div class="log-note">只有站長看得到；其他已核准的管理員和訪客都看不到。顯示最近 500 筆，新的在上面。</div>
+      <div class="log-note">只有站長看得到；其他已核准的管理員和訪客都看不到。</div>
+      <div class="log-filters" id="logTabs">
+        <button type="button" class="log-chip active" data-tab="people">👥 其他人登入狀況</button>
+        <button type="button" class="log-chip" data-tab="timeline">📜 全部明細</button>
+      </div>
+      <div id="logPeopleView"></div>
+      <div id="logTimelineView" style="display:none;">
       <div class="log-filters" id="logFilters">
         <button type="button" class="log-chip active" data-cat="全部">全部</button>
         <button type="button" class="log-chip" data-cat="登入">登入</button>
         <button type="button" class="log-chip" data-cat="動作">動作</button>
+      </div>
+      <div class="log-filters" id="logWho">
+        <button type="button" class="log-chip active" data-who="全部">全部人</button>
+        <button type="button" class="log-chip" data-who="其他人">👥 其他人</button>
+        <button type="button" class="log-chip" data-who="站長">👑 站長</button>
       </div>
       <div class="odds-search" id="logSearchBox">
         <span aria-hidden="true">🔍</span>
@@ -1165,6 +1189,7 @@
       </div>
       <div class="odds-count" id="logCount"></div>
       <div class="log-list" id="logList"></div>
+      </div>
     </div>
   </div>
 
@@ -2772,26 +2797,73 @@
 
   // ---------- 登入與動作紀錄（只有站長看得到，後端也只會回傳給站長） ----------
   let logsData = [];
+  let logPeople = [];
+  let logOwner = null;
   let logCat = '全部';
-  const LOG_ROLE_LABEL = { owner: '站長', member: '已認證', '申請者': '申請者', '訪客': '訪客' };
+  let logWho = '全部';
+  let logTab = 'people';
+  const LOG_ROLE_LABEL = { owner: '站長', member: '已認證', '申請者': '申請者', '訪客': '訪客（非管理員）' };
 
   function fmtLogTime(ts){
     const d = new Date(Number(ts));
-    if(isNaN(d)) return '';
+    if(isNaN(d) || !Number(ts)) return '';
     const p = n => String(n).padStart(2, '0');
     return `${d.getFullYear()}/${p(d.getMonth() + 1)}/${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`;
   }
+  function fmtAgo(ts){
+    if(!Number(ts)) return '';
+    const diff = Date.now() - Number(ts);
+    if(diff < 60000) return '剛剛';
+    const m = Math.floor(diff / 60000);
+    if(m < 60) return `${m} 分鐘前`;
+    const hr = Math.floor(m / 60);
+    if(hr < 48) return `${hr} 小時前`;
+    return `${Math.floor(hr / 24)} 天前`;
+  }
+
+  // 站長以外的人：每個人一張卡，最近有動靜的排最前面
+  function renderLogPeople(){
+    const box = document.getElementById('logPeopleView');
+    if(!logPeople.length){
+      box.innerHTML = '<div class="rec-empty">目前還沒有其他人登入過<br>（只會記錄開始使用「記錄功能」之後的登入）</div>' + ownerLineHtml();
+      return;
+    }
+    box.innerHTML = '<div class="log-people">' + logPeople.map(p => {
+      const neverOk = !p.loginOk;
+      const role = LOG_ROLE_LABEL[p.role] || p.role || '';
+      const loginLine = p.loginOk
+        ? `<div class="log-person-line"><span class="k">最近登入</span> ${fmtLogTime(p.lastLoginAt)}（${fmtAgo(p.lastLoginAt)}）・成功 ${p.loginOk} 次${p.loginFail ? `・失敗 ${p.loginFail} 次` : ''}</div>`
+        : `<div class="log-person-line"><span class="k">登入</span> 還沒有成功登入過・失敗 ${p.loginFail} 次${p.lastFailAt ? `（最近 ${fmtLogTime(p.lastFailAt)}）` : ''}</div>`;
+      const deviceLine = p.lastDevice ? `<div class="log-person-line"><span class="k">裝置</span> ${escapeHtml(p.lastDevice)}</div>` : '';
+      const actionLine = p.actionCount
+        ? `<div class="log-person-line"><span class="k">動作</span> 共 ${p.actionCount} 次・最近 ${fmtLogTime(p.lastActionAt)}（${escapeHtml(p.lastAction)}）</div>`
+        : `<div class="log-person-line"><span class="k">動作</span> 還沒有操作過</div>`;
+      return `<div class="log-person ${neverOk ? 'warn' : ''}">
+        <div class="log-person-top"><b>${escapeHtml(p.name || p.email)}</b><span class="log-badge">${escapeHtml(role)}</span></div>
+        <div class="log-person-mail">${escapeHtml(p.email)}</div>
+        ${loginLine}${deviceLine}${actionLine}
+        <button type="button" class="log-more" data-email="${escapeHtml(p.email)}">看這個人的明細</button>
+      </div>`;
+    }).join('') + '</div>' + ownerLineHtml();
+  }
+  function ownerLineHtml(){
+    if(!logOwner) return '';
+    return `<div class="log-owner-line">👑 站長最近登入：${fmtLogTime(logOwner.lastLoginAt)}（${fmtAgo(logOwner.lastLoginAt)}）・共 ${logOwner.loginCount} 次${logOwner.lastDevice ? '・' + escapeHtml(logOwner.lastDevice) : ''}</div>`;
+  }
 
   function renderLogs(){
+    renderLogPeople();
     const listEl = document.getElementById('logList');
     const tokens = document.getElementById('logSearch').value.trim().toLowerCase().split(/\s+/).filter(Boolean);
     const rows = logsData.filter(l => {
       if(logCat !== '全部' && l.category !== logCat) return false;
+      if(logWho === '其他人' && l.role === 'owner') return false;
+      if(logWho === '站長' && l.role !== 'owner') return false;
       if(!tokens.length) return true;
       const hay = [l.name, l.email, l.type, l.fieldName, l.fieldId, l.detail, l.device].join(' ').toLowerCase();
       return tokens.every(t => hay.includes(t));
     });
-    document.getElementById('logCount').textContent = `共 ${rows.length} 筆`;
+    document.getElementById('logCount').textContent = `共 ${rows.length} 筆（最近 500 筆內）`;
     if(!rows.length){
       listEl.innerHTML = '<div class="rec-empty">沒有符合的紀錄</div>';
       return;
@@ -2810,32 +2882,48 @@
     }).join('');
   }
 
+  function setLogTab(tab){
+    logTab = tab;
+    document.querySelectorAll('#logTabs .log-chip').forEach(c => c.classList.toggle('active', c.dataset.tab === tab));
+    document.getElementById('logPeopleView').style.display = tab === 'people' ? '' : 'none';
+    document.getElementById('logTimelineView').style.display = tab === 'timeline' ? '' : 'none';
+  }
+
   async function loadLogs(){
-    const listEl = document.getElementById('logList');
-    listEl.innerHTML = '<div class="rec-empty">讀取中…</div>';
+    const msg = '<div class="rec-empty">讀取中…</div>';
+    document.getElementById('logPeopleView').innerHTML = msg;
+    document.getElementById('logList').innerHTML = msg;
     try{
       const res = await fetch(`${API_URL}?action=logs&idToken=${encodeURIComponent(idToken)}`);
       const data = await res.json();
       if(!data.ok){
-        listEl.innerHTML = `<div class="rec-empty">${escapeHtml(data.error || '讀取失敗')}</div>`;
+        const err = `<div class="rec-empty">${escapeHtml(data.error || '讀取失敗')}</div>`;
+        document.getElementById('logPeopleView').innerHTML = err;
+        document.getElementById('logList').innerHTML = err;
         return;
       }
       logsData = data.logs || [];
+      logPeople = data.people || [];
+      logOwner = data.owner || null;
       renderLogs();
     } catch(err){
-      listEl.innerHTML = '<div class="rec-empty">連線失敗，請檢查網路後再按 🔄</div>';
+      const e2 = '<div class="rec-empty">連線失敗，請檢查網路後再按 🔄</div>';
+      document.getElementById('logPeopleView').innerHTML = e2;
+      document.getElementById('logList').innerHTML = e2;
     }
   }
 
   function openLogs(){
     if(!isOwner) return;   // 前端只是不顯示按鈕；真正擋住其他人的是後端（只回傳給站長）
     document.getElementById('logOverlay').classList.add('open');
+    setLogTab('people');   // 預設先看「其他人登入狀況」
     loadLogs();
   }
   function closeLogs(){
     document.getElementById('logOverlay').classList.remove('open');
-    logsData = [];          // 關掉就清空，不把紀錄留在頁面上
+    logsData = []; logPeople = []; logOwner = null;   // 關掉就清空，不把紀錄留在頁面上
     document.getElementById('logList').innerHTML = '';
+    document.getElementById('logPeopleView').innerHTML = '';
   }
   document.getElementById('logBtn').addEventListener('click', openLogs);
   document.getElementById('logClose').addEventListener('click', closeLogs);
@@ -2844,6 +2932,30 @@
     if(e.target.id === 'logOverlay') closeLogs();
   });
   document.addEventListener('keydown', (e) => { if(e.key === 'Escape') closeLogs(); });
+  document.getElementById('logTabs').addEventListener('click', (e) => {
+    const chip = e.target.closest ? e.target.closest('.log-chip') : null;
+    if(chip) setLogTab(chip.dataset.tab);
+  });
+  document.getElementById('logWho').addEventListener('click', (e) => {
+    const chip = e.target.closest ? e.target.closest('.log-chip') : null;
+    if(!chip) return;
+    logWho = chip.dataset.who;
+    document.querySelectorAll('#logWho .log-chip').forEach(c => c.classList.toggle('active', c === chip));
+    renderLogs();
+  });
+  document.getElementById('logPeopleView').addEventListener('click', (e) => {
+    const btn = e.target.closest ? e.target.closest('.log-more') : null;
+    if(!btn) return;
+    // 跳到明細，只看這個人
+    const input = document.getElementById('logSearch');
+    input.value = btn.dataset.email;
+    document.getElementById('logSearchBox').classList.add('has-text');
+    logCat = '全部'; logWho = '全部';
+    document.querySelectorAll('#logFilters .log-chip').forEach(c => c.classList.toggle('active', c.dataset.cat === '全部'));
+    document.querySelectorAll('#logWho .log-chip').forEach(c => c.classList.toggle('active', c.dataset.who === '全部'));
+    setLogTab('timeline');
+    renderLogs();
+  });
   document.getElementById('logFilters').addEventListener('click', (e) => {
     const chip = e.target.closest ? e.target.closest('.log-chip') : null;
     if(!chip) return;
