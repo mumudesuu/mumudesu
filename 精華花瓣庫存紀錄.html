@@ -589,8 +589,28 @@
     color: var(--leaf-deep);
     display:flex;
     align-items:center;
+    flex-wrap:wrap;
     gap:6px;
   }
+  .analysis-card h3 .count-hint{
+    font-family:"Zen Maru Gothic",sans-serif;
+    font-size:11px; font-weight:700;
+    color:#7C9686; background:#EFF7F1;
+    padding:2px 8px; border-radius:999px;
+    margin-left:auto;
+  }
+  .rank-list.expanded{
+    max-height:340px; overflow-y:auto; padding-right:6px;
+  }
+  .more-btn{
+    display:block; width:100%; margin-top:12px;
+    border:none; cursor:pointer;
+    font-family:"Zen Maru Gothic",sans-serif; font-weight:700; font-size:12.5px;
+    padding:7px 10px; border-radius:999px;
+    background:#EFF7F1; color:var(--leaf-deep);
+    transition: background .15s ease;
+  }
+  .more-btn:hover{ background:#DDEFE3; }
   .rank-list{
     list-style:none;
     margin:0; padding:0;
@@ -607,8 +627,8 @@
   }
   .rank-no{
     flex-shrink:0;
-    width:20px; height:20px;
-    border-radius:50%;
+    min-width:20px; height:20px; padding:0 5px;
+    border-radius:10px;
     background:#EAF3EC;
     color:var(--leaf-deep);
     font-family:"Baloo 2",sans-serif;
@@ -718,6 +738,8 @@
         <option value="essence-desc">✨ 精華：高 → 低</option>
         <option value="petal-asc">🌸 花瓣：低 → 高</option>
         <option value="petal-desc">🌸 花瓣：高 → 低</option>
+        <option value="total-desc">➕ 精華＋花瓣：多 → 少</option>
+        <option value="total-asc">➕ 精華＋花瓣：少 → 多</option>
       </select>
     </div>
   </div>
@@ -1046,71 +1068,41 @@
     document.getElementById('calOverlay').classList.remove('open');
   }
 
-  /* ---------- 庫存分析：精華 / 花瓣 最高最低前五名 ---------- */
-  function rankListHtml(list){
-    if(list.length === 0) return `<li style="color:#A6947A;">目前沒有資料</li>`;
-    return list.map((item, i) => {
-      const meta = COLOR_META[item.color];
-      return `
-        <li>
-          <span class="rank-no">${i + 1}</span>
-          <span class="color-tag ${meta.cls}" style="padding:2px 8px;font-size:10.5px;">${meta.emoji}</span>
-          <span class="rank-name">${escapeHtml(item.species)}</span>
-          <span class="rank-qty">${item[list.field]}</span>
-        </li>
-      `;
-    }).join("");
+  /* ---------- 庫存分析：每張卡片預設列前 5 名，可展開看全部排名 ---------- */
+  const ANALYSIS_TOP_N = 5;
+  let analysisExpanded = {};   // cardId -> true 代表已展開
+
+  function analysisCards(){
+    const total = i => i.essence + i.petal;
+    return [
+      { id:'essence-low', title:'✨ 精華庫存最低',
+        list: items.slice().sort((a, b) => a.essence - b.essence),
+        value: i => i.essence },
+      { id:'petal-low', title:'🌸 花瓣庫存最低',
+        list: items.slice().sort((a, b) => a.petal - b.petal),
+        value: i => i.petal },
+      // 精華還有蠻多、但花瓣很少的花種 —— 建議優先去補花瓣
+      { id:'restock-petal', title:'🧺 建議快補花瓣（精華多、花瓣少）',
+        list: items.slice().sort((a, b) => (b.essence - b.petal) - (a.essence - a.petal)),
+        value: i => `✨${i.essence}／🌸${i.petal}` },
+      // 精華＋花瓣總量低於門檻 —— 建議優先補倉，總量最少的排最前面
+      { id:'low-stock', title:`📦 補倉建議（精華＋花瓣＜${LOW_STOCK_THRESHOLD}）`,
+        list: items.filter(i => total(i) < LOW_STOCK_THRESHOLD).sort((a, b) => total(a) - total(b)),
+        value: i => `共${total(i)}`,
+        empty: '沒有低於門檻的花種' },
+    ];
   }
 
-  function topN(field, order, n){
-    const sorted = items.slice().sort((a, b) => order === 'desc' ? b[field] - a[field] : a[field] - b[field]);
-    const top = sorted.slice(0, n);
-    top.field = field;
-    return top;
-  }
-
-  // 精華還有蠻多、但花瓣很少的花種 —— 建議優先去補花瓣
-  function topRestockPetal(n){
-    const sorted = items.slice().sort((a, b) => (b.essence - b.petal) - (a.essence - a.petal));
-    return sorted.slice(0, n);
-  }
-
-  // 精華＋花瓣總量小於 2000 的花種 —— 建議優先補倉，總量最少的排最前面
-  function topLowStock(n, threshold){
-    const low = items.filter(i => (i.essence + i.petal) < threshold);
-    low.sort((a, b) => (a.essence + a.petal) - (b.essence + b.petal));
-    return low.slice(0, n);
-  }
-
-  function restockListHtml(list){
-    if(list.length === 0) return `<li style="color:#A6947A;">目前沒有資料</li>`;
-    return list.map((item, i) => {
-      const meta = COLOR_META[item.color];
-      return `
-        <li>
-          <span class="rank-no">${i + 1}</span>
-          <span class="color-tag ${meta.cls}" style="padding:2px 8px;font-size:10.5px;">${meta.emoji}</span>
-          <span class="rank-name">${escapeHtml(item.species)}</span>
-          <span class="rank-qty">✨${item.essence}／🌸${item.petal}</span>
-        </li>
-      `;
-    }).join("");
-  }
-
-  function lowStockListHtml(list){
-    if(list.length === 0) return `<li style="color:#A6947A;">沒有低於門檻的花種</li>`;
-    return list.map((item, i) => {
-      const meta = COLOR_META[item.color];
-      const total = item.essence + item.petal;
-      return `
-        <li>
-          <span class="rank-no">${i + 1}</span>
-          <span class="color-tag ${meta.cls}" style="padding:2px 8px;font-size:10.5px;">${meta.emoji}</span>
-          <span class="rank-name">${escapeHtml(item.species)}</span>
-          <span class="rank-qty">共${total}</span>
-        </li>
-      `;
-    }).join("");
+  function rankRowHtml(item, i, valueText){
+    const meta = COLOR_META[item.color];
+    return `
+      <li>
+        <span class="rank-no">${i + 1}</span>
+        <span class="color-tag ${meta.cls}" style="padding:2px 8px;font-size:10.5px;">${meta.emoji}</span>
+        <span class="rank-name">${escapeHtml(item.species)}</span>
+        <span class="rank-qty">${valueText}</span>
+      </li>
+    `;
   }
 
   function renderAnalysis(){
@@ -1118,36 +1110,43 @@
     if(!wrap) return;
     if(items.length === 0){ wrap.innerHTML = ''; return; }
 
-    const cards = [
-      { title: '✨ 精華庫存最低 Top 5', field: 'essence', order: 'asc' },
-      { title: '🌸 花瓣庫存最低 Top 5', field: 'petal', order: 'asc' },
-    ];
+    // 自動重新整理時，保留已展開清單的捲動位置
+    const scrolls = {};
+    wrap.querySelectorAll('.analysis-card').forEach(card => {
+      const ul = card.querySelector('.rank-list');
+      if(ul) scrolls[card.dataset.card] = ul.scrollTop;
+    });
 
-    let html = cards.map(c => {
-      const list = topN(c.field, c.order, 5);
+    wrap.innerHTML = analysisCards().map(c => {
+      const open = !!analysisExpanded[c.id];
+      const shown = open ? c.list : c.list.slice(0, ANALYSIS_TOP_N);
+      const rows = shown.length
+        ? shown.map((it, i) => rankRowHtml(it, i, c.value(it))).join('')
+        : `<li style="color:#A6947A;">${c.empty || '目前沒有資料'}</li>`;
+      const more = c.list.length > ANALYSIS_TOP_N
+        ? `<button type="button" class="more-btn" data-card="${c.id}">${open ? `收合，只看前 ${ANALYSIS_TOP_N} 名` : `展開全部（${c.list.length} 筆）`}</button>`
+        : '';
       return `
-        <div class="analysis-card">
-          <h3>${c.title}</h3>
-          <ul class="rank-list">${rankListHtml(list)}</ul>
+        <div class="analysis-card" data-card="${c.id}">
+          <h3>${c.title}<span class="count-hint">${open ? `全部 ${c.list.length} 筆` : `前 ${ANALYSIS_TOP_N} 名`}</span></h3>
+          <ul class="rank-list${open ? ' expanded' : ''}">${rows}</ul>
+          ${more}
         </div>
       `;
-    }).join("");
+    }).join('');
 
-    html += `
-      <div class="analysis-card">
-        <h3>🧺 建議快補花瓣 Top 5</h3>
-        <ul class="rank-list">${restockListHtml(topRestockPetal(5))}</ul>
-      </div>
-    `;
-
-    html += `
-      <div class="analysis-card">
-        <h3>📦 補倉建議 Top 5（精華＋花瓣＜2000）</h3>
-        <ul class="rank-list">${lowStockListHtml(topLowStock(5, 2000))}</ul>
-      </div>
-    `;
-
-    wrap.innerHTML = html;
+    wrap.querySelectorAll('.more-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const id = btn.dataset.card;
+        analysisExpanded[id] = !analysisExpanded[id];
+        renderAnalysis();
+      });
+    });
+    wrap.querySelectorAll('.analysis-card').forEach(card => {
+      const ul = card.querySelector('.rank-list');
+      const y = scrolls[card.dataset.card];
+      if(ul && y) ul.scrollTop = y;
+    });
   }
 
   /* ---------------- 總覽（唯讀加總 + 特殊精華） ---------------- */
@@ -1293,6 +1292,8 @@
     else if(sortMode === "essence-desc") sorted.sort((a,b) => stat(b).essence - stat(a).essence);
     else if(sortMode === "petal-asc") sorted.sort((a,b) => stat(a).petal - stat(b).petal);
     else if(sortMode === "petal-desc") sorted.sort((a,b) => stat(b).petal - stat(a).petal);
+    else if(sortMode === "total-desc") sorted.sort((a,b) => (stat(b).essence + stat(b).petal) - (stat(a).essence + stat(a).petal));
+    else if(sortMode === "total-asc") sorted.sort((a,b) => (stat(a).essence + stat(a).petal) - (stat(b).essence + stat(b).petal));
     return sorted;
   }
 
