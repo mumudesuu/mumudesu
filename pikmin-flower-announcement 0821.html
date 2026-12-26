@@ -550,6 +550,42 @@
   .cal-item:first-of-type{ border-top:none; }
   .cal-empty{ color:#A6947A; }
 
+  /* ---------- 新田申請 ---------- */
+  .admin-pill #newFieldBtn, .admin-pill.is-admin #newFieldBtn{ background:#3E9166; }
+  .pill-badge{ margin-left:6px; background:#fff; color:#D8464E; border-radius:999px; padding:0 7px; font-size:11px; font-weight:800; }
+  .nf-modal{ max-width:560px; }
+  .nf-hint{ font-size:12px; color:#7C9686; line-height:1.6; margin:0 4px 10px; }
+  .nf-field{ margin-bottom:10px; flex:1 1 0; min-width:0; }
+  .nf-field label{ display:block; font-size:13px; font-weight:800; color:var(--leaf-deep); margin:0 2px 4px; }
+  .nf-req-star{ color:#E5584F; }
+  .nf-field input[type=text], .nf-field input[type=number], .nf-field input[type=url], .nf-field select, .nf-field textarea{
+    width:100%; box-sizing:border-box; border:2px solid #D9E8DD; border-radius:12px; background:var(--white);
+    font-family:"Zen Maru Gothic",sans-serif; font-size:14px; font-weight:500; color:var(--ink); padding:9px 12px; outline:none;
+  }
+  .nf-field input:focus, .nf-field select:focus, .nf-field textarea:focus{ border-color:var(--leaf); }
+  .nf-field textarea{ resize:vertical; }
+  .nf-help{ font-size:11.5px; color:#7C9686; margin:4px 4px 0; line-height:1.5; }
+  .nf-row2{ display:flex; gap:10px; }
+  .nf-check{ display:flex; align-items:center; gap:8px; font-size:13px; font-weight:700; color:#5B6B60; margin:4px 2px 10px; }
+  .nf-msg{ min-height:18px; font-size:13px; font-weight:700; margin:0 4px 8px; line-height:1.5; }
+  .nf-msg.err{ color:#D8464E; }
+  .nf-msg.ok{ color:#2E8B57; }
+  .nf-submit{
+    width:100%; border:none; cursor:pointer; border-radius:999px; padding:11px 16px;
+    font-family:"Zen Maru Gothic",sans-serif; font-weight:900; font-size:15px;
+    background:var(--leaf); color:#fff; box-shadow:0 3px 0 var(--leaf-deep);
+  }
+  .nf-submit:disabled{ opacity:.6; cursor:default; }
+  .nf-req{ background:var(--white); border-radius:14px; padding:10px 12px; margin-bottom:8px; border-left:5px solid #3E9166; font-size:13px; line-height:1.6; }
+  .nf-req-top small{ display:block; color:#9AA89F; font-size:11.5px; }
+  .nf-req-line{ color:#5B6B60; word-break:break-all; }
+  .nf-req-btns{ display:flex; gap:8px; margin-top:8px; }
+  .nf-req-btns button{ border:none; cursor:pointer; border-radius:999px; padding:6px 14px; font-family:inherit; font-weight:800; font-size:13px; }
+  .nf-req-btns .ok{ background:#3E9166; color:#fff; }
+  .nf-req-btns .no{ background:#F1E4E4; color:#B04A4A; }
+  .nf-done{ font-size:12px; color:#7C9686; margin:2px 4px; }
+  .nf-sec{ font-size:12px; font-weight:800; color:#7C9686; margin:10px 4px 6px; }
+
   /* ---------- 登入與動作紀錄（站長） ---------- */
   .admin-pill #logBtn, .admin-pill.is-admin #logBtn{ background:#7A5BB5; }
   .log-modal{ max-width:640px; }
@@ -1148,6 +1184,7 @@
     <div class="admin-pill" id="adminPill">
       <span id="adminStatusText">🔒 訪客模式</span>
       <div id="googleSignInBtn"></div>
+      <button id="newFieldBtn" type="button" style="display:none;">➕ 新田申請<span class="pill-badge" id="newFieldBadge" style="display:none;"></span></button>
       <button id="logBtn" type="button" style="display:none;">📜 紀錄</button>
       <button id="logoutBtn" type="button" style="display:none;">登出</button>
     </div>
@@ -1155,6 +1192,60 @@
   </header>
 
   <div id="modalRoot"></div>
+
+  <div class="cal-overlay" id="nfOverlay">
+    <div class="cal-modal nf-modal" role="dialog" aria-label="新田申請">
+      <div class="cal-head">
+        <span class="cal-title">➕ 新田申請</span>
+        <div class="cal-nav"><button type="button" class="cal-close" id="nfClose">關閉</button></div>
+      </div>
+      <div class="log-filters" id="nfTabs">
+        <button type="button" class="log-chip active" data-tab="form">✍️ 填寫新田</button>
+        <button type="button" class="log-chip" data-tab="review" id="nfReviewTab" style="display:none;">📥 待審核<span id="nfPendingN"></span></button>
+      </div>
+
+      <div id="nfFormView">
+        <div class="nf-hint" id="nfRoleHint"></div>
+        <div class="nf-field">
+          <label for="nfName">花田名稱 <b class="nf-req-star">*</b></label>
+          <input type="text" id="nfName" maxlength="30" placeholder="例如：沐田21" autocomplete="off" />
+        </div>
+        <div class="nf-field">
+          <label for="nfRegion">地區 <b class="nf-req-star">*</b></label>
+          <select id="nfRegion"></select>
+          <input type="text" id="nfRegionCustom" maxlength="20" placeholder="地區／國家名稱（選填，例如：日本）" style="display:none; margin-top:6px;" autocomplete="off" />
+        </div>
+        <div class="nf-field">
+          <label for="nfCoord">座標（請填田的中心點）<b class="nf-req-star">*</b></label>
+          <input type="text" id="nfCoord" placeholder="田的中心點座標，例如：25.0330, 121.5654" autocomplete="off" inputmode="text" />
+          <div class="nf-help">在地圖上找到田的正中間，複製座標貼上。格式是「緯度, 經度」，中間用逗號隔開。</div>
+        </div>
+        <div class="nf-row2">
+          <div class="nf-field">
+            <label for="nfSeedling">苗數（株）</label>
+            <input type="number" id="nfSeedling" min="0" max="9999" step="1" placeholder="例如：66" inputmode="numeric" />
+          </div>
+          <div class="nf-field">
+            <label for="nfFlower">花種</label>
+            <input type="text" id="nfFlower" maxlength="30" placeholder="選填，例如：混九重葛" autocomplete="off" />
+          </div>
+        </div>
+        <div class="nf-field">
+          <label for="nfNotes">備註</label>
+          <textarea id="nfNotes" rows="3" placeholder="選填，一行一則，例如：&#10;田的中心點在公園長椅旁&#10;附近有很多皮友"></textarea>
+        </div>
+        <div class="nf-field">
+          <label for="nfPath">完整路徑網址</label>
+          <input type="url" id="nfPath" placeholder="選填，只有站長看得到" autocomplete="off" />
+        </div>
+        <label class="nf-check"><input type="checkbox" id="nfHidden" /> 先隱藏這個花田（訪客看不到，只有管理員看得到）</label>
+        <div class="nf-msg" id="nfMsg"></div>
+        <button type="button" class="nf-submit" id="nfSubmit">送出申請</button>
+      </div>
+
+      <div id="nfReviewView" style="display:none;"></div>
+    </div>
+  </div>
 
   <div class="cal-overlay" id="logOverlay">
     <div class="cal-modal log-modal" role="dialog" aria-label="登入與動作紀錄">
@@ -1565,6 +1656,8 @@
       if(data.ok){
         flowers = data.fields.map(normalizeField);
         lastPlantedMap = data.lastPlanted || {};
+        pendingRequestsN = Number(data.pendingRequests) || 0;
+        updateNewFieldBadge();
         records = (data.records || []).map(r => ({
           id: r.id,
           name: r.name,
@@ -1921,6 +2014,7 @@
   const adminStatusText = document.getElementById('adminStatusText');
   const logoutBtn = document.getElementById('logoutBtn');
   const logBtn = document.getElementById('logBtn');
+  const newFieldBtn = document.getElementById('newFieldBtn');
   const googleBtnContainer = document.getElementById('googleSignInBtn');
 
   function refreshAdminPill(){
@@ -1931,12 +2025,14 @@
       googleBtnContainer.style.display = 'none';
       logoutBtn.style.display = 'inline-flex';
       logBtn.style.display = isOwner ? 'inline-flex' : 'none'; // 紀錄只有站長看得到
+      newFieldBtn.style.display = 'inline-flex';                // 新田申請：站長和已認證管理員都能用
     } else {
       adminPill.classList.remove('is-admin');
       adminStatusText.textContent = '🔒 訪客模式';
       googleBtnContainer.style.display = '';
       logoutBtn.style.display = 'none';
       logBtn.style.display = 'none';
+      newFieldBtn.style.display = 'none';
     }
   }
 
@@ -2152,6 +2248,7 @@
 
   logoutBtn.addEventListener('click', async () => {
     closeLogs();
+    closeNewField();
     clearSession();
     isAdmin = false;
     isOwner = false;
@@ -2793,6 +2890,167 @@
     const col = Number(th.dataset.col);
     oddsSortCol = (oddsSortCol === col) ? null : col;
     renderOdds();
+  });
+
+  // ---------- 新田申請 ----------
+  // 站長送出 = 直接新增花田；已認證管理員送出 = 待審核，站長核准後才會新增。
+  let pendingRequestsN = 0;
+
+  function updateNewFieldBadge(){
+    const badge = document.getElementById('newFieldBadge');
+    const n = isOwner ? pendingRequestsN : 0;
+    badge.textContent = n;
+    badge.style.display = n > 0 ? '' : 'none';
+    document.getElementById('nfPendingN').textContent = n > 0 ? `（${n}）` : '';
+  }
+
+  function setNfMsg(text, kind){
+    const el = document.getElementById('nfMsg');
+    el.textContent = text || '';
+    el.className = 'nf-msg' + (kind ? ' ' + kind : '');
+  }
+
+  function setNfTab(tab){
+    document.querySelectorAll('#nfTabs .log-chip').forEach(c => c.classList.toggle('active', c.dataset.tab === tab));
+    document.getElementById('nfFormView').style.display = tab === 'form' ? '' : 'none';
+    document.getElementById('nfReviewView').style.display = tab === 'review' ? '' : 'none';
+    if(tab === 'review') loadFieldRequests();
+  }
+
+  function openNewField(){
+    if(!isAdmin) return;
+    const sel = document.getElementById('nfRegion');
+    if(!sel.options.length){
+      sel.innerHTML = '<option value="">請選擇地區</option>' +
+        Object.keys(REGIONS).filter(k => k !== '全部').map(k => `<option value="${escapeHtml(k)}">${escapeHtml(k)}</option>`).join('');
+    }
+    document.getElementById('nfSubmit').textContent = isOwner ? '新增花田' : '送出申請（等站長審核）';
+    document.getElementById('nfRoleHint').textContent = isOwner
+      ? '你是站長，送出後會直接新增到試算表的花田列表。'
+      : '送出後會先進入待審核，等站長核准才會出現在花田列表。';
+    document.getElementById('nfReviewTab').style.display = isOwner ? '' : 'none';
+    setNfMsg('');
+    setNfTab('form');
+    document.getElementById('nfOverlay').classList.add('open');
+  }
+  function closeNewField(){
+    document.getElementById('nfOverlay').classList.remove('open');
+  }
+
+  function resetNewFieldForm(){
+    ['nfName', 'nfRegionCustom', 'nfCoord', 'nfSeedling', 'nfFlower', 'nfNotes', 'nfPath'].forEach(id => { document.getElementById(id).value = ''; });
+    document.getElementById('nfRegion').value = '';
+    document.getElementById('nfRegionCustom').style.display = 'none';
+    document.getElementById('nfHidden').checked = false;
+  }
+
+  async function submitNewField(){
+    const name = document.getElementById('nfName').value.trim();
+    let region = document.getElementById('nfRegion').value;
+    const custom = document.getElementById('nfRegionCustom').value.trim();
+    if(region === '其他' && custom) region = custom;
+    const coord = document.getElementById('nfCoord').value.trim();
+    const seedling = document.getElementById('nfSeedling').value.trim();
+    const flower = document.getElementById('nfFlower').value.trim();
+    const notes = document.getElementById('nfNotes').value.split('\n').map(s => s.trim()).filter(Boolean).join('|');
+    const pathUrl = document.getElementById('nfPath').value.trim();
+    const hidden = document.getElementById('nfHidden').checked;
+
+    // 先在網頁上檢查（後端也會再檢查一次）
+    if(!name) return setNfMsg('請填花田名稱', 'err');
+    if(!region) return setNfMsg('請選擇地區', 'err');
+    const cp = coord.split(/[,，]/).map(s => s.trim());
+    if(cp.length !== 2 || !/^-?\d+(\.\d+)?$/.test(cp[0]) || !/^-?\d+(\.\d+)?$/.test(cp[1])){
+      return setNfMsg('座標格式不對，請填「緯度, 經度」，例如 25.0330, 121.5654（填田的中心點）', 'err');
+    }
+    if(Math.abs(parseFloat(cp[0])) > 90 || Math.abs(parseFloat(cp[1])) > 180) return setNfMsg('座標超出範圍，請再確認', 'err');
+    if(seedling !== '' && !(/^\d{1,4}$/.test(seedling))) return setNfMsg('苗數請填 0～9999 的整數', 'err');
+    if(pathUrl && !/^https?:\/\//i.test(pathUrl)) return setNfMsg('完整路徑網址請以 http:// 或 https:// 開頭', 'err');
+
+    const btn = document.getElementById('nfSubmit');
+    btn.disabled = true;
+    setNfMsg('送出中…');
+    try{
+      const q = (k, v) => `${k}=${encodeURIComponent(v)}`;
+      const url = `${API_URL}?action=submitField&` + [
+        q('name', name), q('region', region), q('coord', coord), q('seedlingCount', seedling), q('flowerType', flower),
+        q('notes', notes), q('pathUrl', pathUrl), q('hidden', hidden ? 'true' : 'false'), q('idToken', idToken),
+      ].join('&');
+      const res = await fetch(url);
+      const data = await res.json();
+      if(!data.ok){ setNfMsg(data.error || '送出失敗，請稍後再試', 'err'); return; }
+      resetNewFieldForm();
+      if(data.added){
+        setNfMsg(`✅ 已新增花田「${data.name}」（編號 ${data.id}）`, 'ok');
+        await loadFields(); // 讓新花田馬上出現在列表
+      } else {
+        setNfMsg(`✅ 已送出「${data.name}」的申請，等站長審核`, 'ok');
+      }
+    } catch(err){
+      setNfMsg('連線失敗，請檢查網路後再試一次', 'err');
+    } finally {
+      btn.disabled = false;
+    }
+  }
+
+  async function loadFieldRequests(){
+    const box = document.getElementById('nfReviewView');
+    box.innerHTML = '<div class="rec-empty">讀取中…</div>';
+    try{
+      const res = await fetch(`${API_URL}?action=listFieldRequests&idToken=${encodeURIComponent(idToken)}`);
+      const data = await res.json();
+      if(!data.ok){ box.innerHTML = `<div class="rec-empty">${escapeHtml(data.error || '讀取失敗')}</div>`; return; }
+      pendingRequestsN = (data.pending || []).length;
+      updateNewFieldBadge();
+      const line = (k, v) => v ? `<div class="nf-req-line"><span style="color:#9AA89F">${k}</span> ${escapeHtml(String(v))}</div>` : '';
+      const pendingHtml = (data.pending || []).map(r => `
+        <div class="nf-req">
+          <div class="nf-req-top"><b>${escapeHtml(r.name)}</b><span class="log-badge">${escapeHtml(r.region)}</span>
+            <small>${escapeHtml(r.applicant || '')}（${escapeHtml(r.email || '')}）・${fmtLogTime(r.requestedAt)}</small></div>
+          ${line('座標（中心點）', r.coord)}${line('苗數', r.seedlingCount)}${line('花種', r.flowerType)}
+          ${line('備註', String(r.notes || '').split('|').join('、'))}${line('路徑', r.pathUrl)}${String(r.hidden).toUpperCase() === 'TRUE' ? line('', '先隱藏') : ''}
+          <div class="nf-req-btns">
+            <button type="button" class="ok" data-act="approve" data-id="${escapeHtml(r.requestId)}">✅ 核准並新增</button>
+            <button type="button" class="no" data-act="reject" data-id="${escapeHtml(r.requestId)}">❌ 駁回</button>
+          </div>
+        </div>`).join('');
+      const doneHtml = (data.done || []).map(r =>
+        `<div class="nf-done">${r.status === 'approved' ? '✅' : '❌'} ${escapeHtml(r.name)}${r.newFieldId ? '（' + escapeHtml(String(r.newFieldId)) + '）' : ''}・${escapeHtml(r.applicant || '')}・${fmtLogTime(r.reviewedAt || r.requestedAt)}</div>`).join('');
+      box.innerHTML = (pendingHtml || '<div class="rec-empty">目前沒有待審核的新田申請</div>')
+        + (doneHtml ? '<div class="nf-sec">最近處理過的申請</div>' + doneHtml : '');
+    } catch(err){
+      box.innerHTML = '<div class="rec-empty">連線失敗，請稍後再試</div>';
+    }
+  }
+
+  async function reviewRequest(requestId, decision){
+    if(decision === 'reject' && !confirm('確定要駁回這筆新田申請嗎？')) return;
+    try{
+      const res = await fetch(`${API_URL}?action=reviewFieldRequest&requestId=${encodeURIComponent(requestId)}&decision=${decision}&idToken=${encodeURIComponent(idToken)}`);
+      const data = await res.json();
+      if(!data.ok){ alert(data.error || '操作失敗'); }
+      else if(data.approved){ await loadFields(); }
+    } catch(err){
+      alert('連線失敗，請檢查網路後再試');
+    }
+    loadFieldRequests();
+  }
+
+  document.getElementById('newFieldBtn').addEventListener('click', openNewField);
+  document.getElementById('nfClose').addEventListener('click', closeNewField);
+  document.getElementById('nfOverlay').addEventListener('click', (e) => { if(e.target.id === 'nfOverlay') closeNewField(); });
+  document.addEventListener('keydown', (e) => { if(e.key === 'Escape') closeNewField(); });
+  document.getElementById('nfTabs').addEventListener('click', (e) => {
+    const chip = e.target.closest ? e.target.closest('.log-chip') : null;
+    if(chip) setNfTab(chip.dataset.tab);
+  });
+  document.getElementById('nfRegion').addEventListener('change', (e) => {
+    document.getElementById('nfRegionCustom').style.display = e.target.value === '其他' ? '' : 'none';
+  });
+  document.getElementById('nfSubmit').addEventListener('click', submitNewField);
+  document.getElementById('nfReviewView').addEventListener('click', (e) => {
+    const btn = e.target.closest ? e.target.closest('button[data-act]') : null;
+    if(btn) reviewRequest(btn.dataset.id, btn.dataset.act);
   });
 
   // ---------- 登入與動作紀錄（只有站長看得到，後端也只會回傳給站長） ----------
