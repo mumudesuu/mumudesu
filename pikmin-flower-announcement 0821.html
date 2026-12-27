@@ -1225,18 +1225,11 @@
             <label for="nfSeedling">苗數（株）</label>
             <input type="number" id="nfSeedling" min="0" max="9999" step="1" placeholder="例如：66" inputmode="numeric" />
           </div>
-          <div class="nf-field">
-            <label for="nfFlower">花種</label>
-            <input type="text" id="nfFlower" maxlength="30" placeholder="選填，例如：混九重葛" autocomplete="off" />
-          </div>
         </div>
         <div class="nf-field">
           <label for="nfNotes">備註</label>
-          <textarea id="nfNotes" rows="3" placeholder="選填，一行一則，例如：&#10;田的中心點在公園長椅旁&#10;附近有很多皮友"></textarea>
-        </div>
-        <div class="nf-field">
-          <label for="nfPath">完整路徑網址</label>
-          <input type="url" id="nfPath" placeholder="選填，只有站長看得到" autocomplete="off" />
+          <textarea id="nfNotes" rows="4"></textarea>
+          <div class="nf-help">已預設好常用的備註，一行一則，可以直接修改或刪除。</div>
         </div>
         <label class="nf-check"><input type="checkbox" id="nfHidden" /> 先隱藏這個花田（訪客看不到，只有管理員看得到）</label>
         <div class="nf-msg" id="nfMsg"></div>
@@ -2895,6 +2888,9 @@
   // ---------- 新田申請 ----------
   // 站長送出 = 直接新增花田；已認證管理員送出 = 待審核，站長核准後才會新增。
   let pendingRequestsN = 0;
+  // 備註的預設內容（一行一則，送出時會用「|」串起來存進試算表）
+  const NF_DEFAULT_NOTES = '隨意花收\n花苗花苞勿踩🌱\n僅供群內使用勿轉發！！';
+  document.getElementById('nfNotes').value = NF_DEFAULT_NOTES;
 
   function updateNewFieldBadge(){
     const badge = document.getElementById('newFieldBadge');
@@ -2938,7 +2934,8 @@
   }
 
   function resetNewFieldForm(){
-    ['nfName', 'nfRegionCustom', 'nfCoord', 'nfSeedling', 'nfFlower', 'nfNotes', 'nfPath'].forEach(id => { document.getElementById(id).value = ''; });
+    ['nfName', 'nfRegionCustom', 'nfCoord', 'nfSeedling'].forEach(id => { document.getElementById(id).value = ''; });
+    document.getElementById('nfNotes').value = NF_DEFAULT_NOTES;
     document.getElementById('nfRegion').value = '';
     document.getElementById('nfRegionCustom').style.display = 'none';
     document.getElementById('nfHidden').checked = false;
@@ -2951,9 +2948,7 @@
     if(region === '其他' && custom) region = custom;
     const coord = document.getElementById('nfCoord').value.trim();
     const seedling = document.getElementById('nfSeedling').value.trim();
-    const flower = document.getElementById('nfFlower').value.trim();
     const notes = document.getElementById('nfNotes').value.split('\n').map(s => s.trim()).filter(Boolean).join('|');
-    const pathUrl = document.getElementById('nfPath').value.trim();
     const hidden = document.getElementById('nfHidden').checked;
 
     // 先在網頁上檢查（後端也會再檢查一次）
@@ -2965,7 +2960,6 @@
     }
     if(Math.abs(parseFloat(cp[0])) > 90 || Math.abs(parseFloat(cp[1])) > 180) return setNfMsg('座標超出範圍，請再確認', 'err');
     if(seedling !== '' && !(/^\d{1,4}$/.test(seedling))) return setNfMsg('苗數請填 0～9999 的整數', 'err');
-    if(pathUrl && !/^https?:\/\//i.test(pathUrl)) return setNfMsg('完整路徑網址請以 http:// 或 https:// 開頭', 'err');
 
     const btn = document.getElementById('nfSubmit');
     btn.disabled = true;
@@ -2973,8 +2967,8 @@
     try{
       const q = (k, v) => `${k}=${encodeURIComponent(v)}`;
       const url = `${API_URL}?action=submitField&` + [
-        q('name', name), q('region', region), q('coord', coord), q('seedlingCount', seedling), q('flowerType', flower),
-        q('notes', notes), q('pathUrl', pathUrl), q('hidden', hidden ? 'true' : 'false'), q('idToken', idToken),
+        q('name', name), q('region', region), q('coord', coord), q('seedlingCount', seedling),
+        q('notes', notes), q('hidden', hidden ? 'true' : 'false'), q('idToken', idToken),
       ].join('&');
       const res = await fetch(url);
       const data = await res.json();
