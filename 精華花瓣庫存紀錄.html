@@ -1273,9 +1273,11 @@
     const stat = name => {
       const rows = items.filter(i => i.species === name);
       if(activeColor === "全部"){
+        // 有的花種只有 1～3 種顏色，所以用「每個顏色的平均」來比，才公平
+        const n = rows.length || 1;
         return {
-          essence: rows.reduce((s, r) => s + (r.essence || 0), 0),
-          petal: rows.reduce((s, r) => s + (r.petal || 0), 0),
+          essence: rows.reduce((s, r) => s + (r.essence || 0), 0) / n,
+          petal: rows.reduce((s, r) => s + (r.petal || 0), 0) / n,
           order: Math.min(...rows.map(r => r.order || 0)),
         };
       }
