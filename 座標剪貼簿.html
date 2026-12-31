@@ -461,6 +461,24 @@
   .share-btn:hover{ filter:brightness(1.06); transform: translateY(-1px); }
   .share-btn:active{ transform: translateY(1px) scale(.98); }
   .share-btn.copied{ background: var(--leaf); }
+  .pin-btn{
+    flex:1;
+    border:none;
+    background:#EEF3F0;
+    color:#4C6B5A;
+    font-weight:800;
+    font-size:12.5px;
+    padding: 9px 10px;
+    border-radius: 12px;
+    cursor:pointer;
+    transition: transform .15s ease, background .15s ease;
+  }
+  .pin-btn:hover{ background:#E0EBE4; transform: translateY(-1px); }
+  .pin-btn:active{ transform: translateY(1px) scale(.95); }
+  .pin-btn.on{ background: var(--yellow); color:#6B4A00; }
+  .card.pinned{ border-color: var(--yellow); }
+  .pin-mark{ font-size:14px; }
+
   .edit-btn{
     flex:1;
     border:none;
@@ -813,6 +831,7 @@
       region: raw.region || null,
       timezone: raw.timezone || null,
       geoFailed: false,
+      pinned: raw.pinned === true || raw.pinned === 1 || /^(1|true|yes|y)$/i.test(String(raw.pinned)),
       createdAt: Number(raw.createdAt) || Date.now()
     };
   }
@@ -999,21 +1018,8 @@
     if(sortMode === 'new') list.sort((a,b) => b.createdAt - a.createdAt);
     else if(sortMode === 'old') list.sort((a,b) => a.createdAt - b.createdAt);
     else if(sortMode === 'name') list.sort((a,b) => a.name.localeCompare(b.name, 'zh-Hant'));
+    list.sort((a,b) => (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0)); // 釘選置頂（穩定排序，其餘維持原排序）
     return list;
-  }
-
-  function buildShareText(entry){
-    const catLabel = MAIN_CATS[entry.mainCat].label + (entry.subCat && SUBCAT_MAP[entry.subCat] ? ' - ' + SUBCAT_MAP[entry.subCat].label : '');
-    const lines = [
-      `${entry.name}（${catLabel}）`,
-      `座標：${formatCoord(entry.lat, entry.lng)}`,
-    ];
-    if(entry.countryName) lines.push(`地區：${countryCodeToFlag(entry.countryCode)} ${entry.countryName}${entry.region ? '・' + entry.region : ''}`);
-    if(entry.timezone){
-      try{ lines.push(`當地時間：${formatLocalDateTime(entry.timezone, new Date())}`); }catch(e){}
-    }
-    if(entry.notes) lines.push(`備註：${entry.notes}`);
-    return lines.join('\n');
   }
 
   function renderGrid(){
@@ -1044,18 +1050,6 @@
         });
       });
     });
-    grid.querySelectorAll('[data-share]').forEach(btn => {
-      btn.addEventListener('click', () => {
-        const entry = data.find(d => d.id === btn.dataset.share);
-        if(!entry) return;
-        const original = btn.textContent;
-        copyToClipboard(buildShareText(entry), () => {
-          btn.textContent = '已複製 ✅';
-          btn.classList.add('copied');
-          setTimeout(() => { btn.textContent = original; btn.classList.remove('copied'); }, 1500);
-        });
-      });
-    });
     grid.querySelectorAll('[data-copy-quick]').forEach(el => {
       el.addEventListener('click', () => {
         const entry = data.find(d => d.id === el.dataset.copyQuick);
@@ -1067,6 +1061,22 @@
           btn.classList.add('copied');
           setTimeout(() => { btn.textContent = original; btn.classList.remove('copied'); }, 1300);
         });
+      });
+    });
+    grid.querySelectorAll('[data-pin]').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        const entry = data.find(d => d.id === btn.dataset.pin);
+        if(!entry) return;
+        const next = !entry.pinned;
+        entry.pinned = next;           // 先立即更新畫面，失敗再還原
+        renderGrid();
+        try{
+          await apiCall({ action:'pin', id: entry.id, pinned: next ? '1' : '0' });
+        }catch(e){
+          entry.pinned = !next;
+          renderGrid();
+          alert('釘選失敗：' + e.message + '（請確認 Apps Script 已更新並重新部署）');
+        }
       });
     });
     grid.querySelectorAll('[data-edit]').forEach(btn => {
@@ -1114,14 +1124,15 @@
 
     if(entry.mainCat === 'quick'){
       return `
-      <div class="card" data-card-for="${entry.id}">
+      <div class="card${entry.pinned ? ' pinned' : ''}" data-card-for="${entry.id}">
         <div class="card-top">
-          <div class="card-name">${escapeHtml(entry.name)}</div>
+          <div class="card-name">${entry.pinned ? '<span class="pin-mark">📌</span>' : ''}${escapeHtml(entry.name)}</div>
           <span class="cat-badge quick">${cat.emoji} ${cat.label}</span>
         </div>
         <div class="quick-content" data-copy-quick="${entry.id}" title="點一下複製">${escapeHtml(entry.notes)}</div>
         <div class="card-actions">
           <button class="share-btn" data-copy-quick="${entry.id}" type="button">📋 複製內容</button>
+          <button class="pin-btn${entry.pinned ? ' on' : ''}" data-pin="${entry.id}" type="button">${entry.pinned ? '📌 取消' : '📌 釘選'}</button>
           <button class="edit-btn" data-edit="${entry.id}" type="button">✏️ 編輯</button>
           <button class="delete-btn" data-delete="${entry.id}" type="button">🗑️ 刪除</button>
         </div>
@@ -1146,9 +1157,9 @@
     }
 
     return `
-      <div class="card" data-card-for="${entry.id}">
+      <div class="card${entry.pinned ? ' pinned' : ''}" data-card-for="${entry.id}">
         <div class="card-top">
-          <div class="card-name">${entry.name}</div>
+          <div class="card-name">${entry.pinned ? '<span class="pin-mark">📌</span>' : ''}${entry.name}</div>
           <span class="cat-badge ${entry.mainCat}">${cat.emoji} ${cat.label}</span>
         </div>
         ${sub ? `<div class="sub-tag">${sub.emoji} ${sub.label}</div>` : ''}
@@ -1159,7 +1170,7 @@
         ${geoRow}
         ${entry.notes ? `<div class="note">💬 ${escapeHtml(entry.notes)}</div>` : ''}
         <div class="card-actions">
-          <button class="share-btn" data-share="${entry.id}" type="button">📤 複製資訊</button>
+          <button class="pin-btn${entry.pinned ? ' on' : ''}" data-pin="${entry.id}" type="button">${entry.pinned ? '📌 取消' : '📌 釘選'}</button>
           <button class="edit-btn" data-edit="${entry.id}" type="button">✏️ 編輯</button>
           <button class="delete-btn" data-delete="${entry.id}" type="button">🗑️ 刪除</button>
         </div>
